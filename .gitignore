@@ -1,0 +1,16 @@
+# Estado y cachés locales de Terraform: nunca al repositorio
+**/.terraform/
+*.tfstate
+*.tfstate.*
+crash.log
+crash.*.log
+
+# Los tfvars reales pueden llevar IDs de proyecto; solo se versionan los .example
+*.tfvars
+*.tfvars.json
+!*.tfvars.example
+
+# El lock se versiona en las raíces (stages/), no en módulos ni ejemplos
+modules/**/.terraform.lock.hcl
+
+.DS_Store

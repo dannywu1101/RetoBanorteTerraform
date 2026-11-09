@@ -1,0 +1,15 @@
+# Registro de decisiones de arquitectura (ADR)
+
+Cada archivo documenta una decisión: el contexto, lo que se decidió, las
+alternativas y sus consecuencias. Un ADR no se borra: si la decisión cambia, se
+escribe uno nuevo que lo reemplaza.
+
+| # | Decisión | Estado |
+|---|---|---|
+| [0001](0001-peering-vs-ncc.md) | Hub-and-spoke con VPC Network Peering, no NCC ni Shared VPC única | Aceptada por el equipo; pendiente de Banorte |
+| [0002](0002-nat-por-spoke.md) | Cloud NAT en cada spoke, no en el hub | Aceptada; difiere del Diagrama 2 |
+| [0003](0003-rangos-reservados.md) | Reservar desde ahora rangos de GKE, proxy-only y PSA | Propuesta; pendiente de Guillermo y Banorte |
+| [0004](0004-modo-sandbox.md) | Dos modos: sandbox y landing zone | Aceptada |
+| [0005](0005-secreto-vpn-en-estado.md) | La clave de la VPN queda en el estado de Terraform | **Abierta: decide el equipo** |
+
+Formato: contexto → decisión → alternativas → consecuencias.

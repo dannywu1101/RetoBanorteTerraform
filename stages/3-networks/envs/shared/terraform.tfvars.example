@@ -1,0 +1,23 @@
+# Copia este archivo como terraform.tfvars y llena los valores.
+# terraform.tfvars NO se versiona (ver .gitignore).
+
+mode           = "sandbox"                # "landing_zone" cuando haya permisos de organización
+hub_project_id = "TODO-id-del-proyecto"   # sandbox: tu proyecto de pruebas; landing zone: bnt-common-net-hub
+cost_center    = "TODO-centro-de-costo"   # TODO(equipo)
+
+# --- Pendientes de Banorte: los valores de abajo son PLACEHOLDERS, no datos reales ---
+# onprem_cidrs       = ["192.168.0.0/16"]
+# onprem_dns_domain  = "banorte.onprem."
+# onprem_dns_servers = ["192.168.0.53"]
+
+# --- HA VPN: elige UN modo (por defecto no se crea ninguna VPN) ---
+
+# Modo simulación: VPC bnt-sim-onprem-vpc + 2 túneles por lado (4 en total).
+# OJO: cada túnel de HA VPN se cobra por hora mientras exista.
+# enable_onprem_simulation = true
+
+# Modo VPN real con la oficina. TODO(Banorte): IPs y ASN reales.
+# 203.0.113.x es un rango de documentación (RFC 5737), NO son IPs de Banorte.
+# onprem_vpn_peer_ips  = ["203.0.113.10", "203.0.113.11"]
+# onprem_asn           = 65001
+# vpn_shared_secret_id = "projects/TODO-proyecto/secrets/TODO-psk-vpn" # TODO(2-security)

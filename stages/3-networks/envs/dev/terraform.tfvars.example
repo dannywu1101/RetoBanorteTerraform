@@ -1,0 +1,14 @@
+# Copia este archivo como terraform.tfvars y llena los valores.
+# terraform.tfvars NO se versiona (ver .gitignore).
+
+cost_center = "TODO-centro-de-costo" # TODO(equipo)
+
+# Modo sandbox: deja project_id sin definir y se usa el proyecto del hub.
+# Modo landing zone: el proyecto host de la red de dev.
+# project_id = "TODO-id-del-proyecto-de-red-de-dev"
+
+# Cuando exista el bucket de 0-bootstrap:
+# state_bucket = "TODO-bucket-de-estado"
+
+# Si la API servicenetworking no está habilitada en el sandbox:
+# psa_cidr = null

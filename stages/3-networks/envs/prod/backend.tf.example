@@ -1,0 +1,7 @@
+# Backend remoto definitivo. Un prefijo por etapa y entorno.
+terraform {
+  backend "gcs" {
+    bucket = "TODO-bucket-de-estado-de-0-bootstrap" # TODO: salida de la etapa 0-bootstrap
+    prefix = "3-networks/prod"
+  }
+}

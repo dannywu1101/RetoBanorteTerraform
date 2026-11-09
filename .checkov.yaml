@@ -1,0 +1,10 @@
+# Uso: checkov -d . --config-file .checkov.yaml
+# Las supresiones van junto al recurso con "#checkov:skip=<ID>:<motivo>", no aquí,
+# para que el motivo quede a la vista de quien revise el código.
+framework:
+  - terraform
+quiet: true
+compact: true
+download-external-modules: false
+skip-path:
+  - .terraform
