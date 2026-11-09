@@ -14,8 +14,8 @@ override_data {
       hub_network_name      = "bnt-common-net-hub-vpc"
       hub_cidr              = "10.0.0.0/16"
       onprem_cidrs          = ["192.168.0.0/16"]
-      onprem_dns_domain     = null
-      googleapis_vip        = "restricted"
+      # onprem_dns_domain no aparece: Terraform no guarda en el estado las salidas null.
+      googleapis_vip = "restricted"
       environment_cidrs = {
         dev  = "10.10.0.0/16"
         qa   = "10.20.0.0/16"

@@ -89,8 +89,10 @@ module "dns" {
   network_id     = module.spoke.network_id
   hub_network_id = local.shared.hub_network_id
 
-  googleapis_vip    = local.shared.googleapis_vip
-  onprem_dns_domain = local.shared.onprem_dns_domain
+  googleapis_vip = local.shared.googleapis_vip
+  # try(): si shared no define dominio on-prem, la salida es null y Terraform
+  # no la guarda en el estado, así que el atributo ni siquiera existe.
+  onprem_dns_domain = try(local.shared.onprem_dns_domain, null)
 
   labels = local.labels
 }
