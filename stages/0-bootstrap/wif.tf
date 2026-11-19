@@ -4,7 +4,12 @@
 
 locals {
   github_issuer = "https://token.actions.githubusercontent.com"
-  pool_path     = "projects/${data.google_project.this.number}/locations/global/workloadIdentityPools/${google_iam_workload_identity_pool.github.workload_identity_pool_id}"
+
+  # Prefijo del claim sub con "immutable subject" (IDs numéricos).
+  github_owner      = split("/", var.github_repository)[0]
+  github_repo_name  = split("/", var.github_repository)[1]
+  github_sub_prefix = "repo:${local.github_owner}@${var.github_repository_owner_id}/${local.github_repo_name}@${var.github_repository_id}"
+  pool_path         = "projects/${data.google_project.this.number}/locations/global/workloadIdentityPools/${google_iam_workload_identity_pool.github.workload_identity_pool_id}"
 }
 
 resource "google_iam_workload_identity_pool" "github" {
@@ -17,6 +22,11 @@ resource "google_iam_workload_identity_pool" "github" {
 }
 
 resource "google_iam_workload_identity_pool_provider" "github" {
+  # Falso positivo: CKV_GCP_125 solo reconoce el sub "repo:dueño/repo:..." y no
+  # el formato immutable subject de GitHub (repo:dueño@ID/repo@ID:...), que es
+  # más seguro porque los IDs no cambian si se renombra el repo o el usuario.
+  # La condición sí fija repositorio, dueño, rama y tipo de evento.
+  #checkov:skip=CKV_GCP_125:Usa el sub immutable de GitHub (IDs numéricos), que checkov no reconoce
   project                            = var.project_id
   workload_identity_pool_id          = google_iam_workload_identity_pool.github.workload_identity_pool_id
   workload_identity_pool_provider_id = "bnt-github-oidc"
@@ -32,12 +42,13 @@ resource "google_iam_workload_identity_pool_provider" "github" {
     "attribute.actor_ref"      = "assertion.actor + '@' + assertion.ref"
   }
 
-  # Primera barrera: solo se aceptan tokens de este repositorio y solo de dos
-  # tipos de evento: un push a la rama principal o un pull request. Cualquier
-  # otro token se rechaza aunque esté bien firmado por GitHub.
+  # Primera barrera: solo se aceptan tokens de este repositorio (por su ID, que
+  # no cambia aunque lo renombren) y solo de dos tipos de evento: un push a la
+  # rama principal o un pull request. Cualquier otro token se rechaza aunque
+  # esté bien firmado por GitHub.
   # OJO: si un workflow usa "environments" de GitHub, su sub cambia a
-  # repo:<repo>:environment:<nombre> y habría que agregarlo aquí.
-  attribute_condition = "assertion.repository == '${var.github_repository}' && (assertion.sub == 'repo:${var.github_repository}:ref:refs/heads/${var.apply_branch}' || assertion.sub == 'repo:${var.github_repository}:pull_request')"
+  # <prefijo>:environment:<nombre> y habría que agregarlo aquí.
+  attribute_condition = "assertion.repository_id == '${var.github_repository_id}' && assertion.repository_owner_id == '${var.github_repository_owner_id}' && (assertion.sub == '${local.github_sub_prefix}:ref:refs/heads/${var.apply_branch}' || assertion.sub == '${local.github_sub_prefix}:pull_request')"
 
   oidc {
     issuer_uri = local.github_issuer

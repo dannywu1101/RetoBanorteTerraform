@@ -50,3 +50,27 @@ resource "google_storage_bucket_iam_member" "plan_state" {
   role   = "roles/storage.objectViewer"
   member = "serviceAccount:${google_service_account.plan.email}"
 }
+
+# Ningún rol predefinido de solo lectura cubre Private Service Access sin dar
+# además lectura de todo el proyecto (roles/viewer, que CIS pide no usar). Este
+# rol propio da solo lo que el plan necesita para leer la conexión de PSA.
+resource "google_project_iam_custom_role" "plan_extra_reader" {
+  project     = var.project_id
+  role_id     = "bntTerraformPlanReader"
+  title       = "Terraform plan: lectura extra"
+  description = "Permisos de solo lectura que los roles predefinidos de la cuenta de plan no cubren."
+  permissions = [
+    "servicenetworking.operations.get",
+    "servicenetworking.operations.list",
+    "servicenetworking.services.get",
+    "servicenetworking.services.getConsumerConfig",
+    "servicenetworking.services.getVpcServiceControls",
+    "servicenetworking.services.listPeeredDnsDomains",
+  ]
+}
+
+resource "google_project_iam_member" "plan_extra_reader" {
+  project = var.project_id
+  role    = google_project_iam_custom_role.plan_extra_reader.id
+  member  = "serviceAccount:${google_service_account.plan.email}"
+}

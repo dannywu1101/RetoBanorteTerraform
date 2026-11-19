@@ -63,6 +63,32 @@ variable "github_repository" {
   }
 }
 
+# IDs numéricos del dueño y del repositorio en GitHub (no cambian aunque se
+# renombren). GitHub los incluye en el claim sub con "immutable subject":
+#   repo:<dueño>@<id dueño>/<repo>@<id repo>:ref:refs/heads/main
+# Se obtienen con: gh api repos/<dueño>/<repo> -q '.owner.id, .id'
+variable "github_repository_owner_id" {
+  description = "ID numérico del dueño del repositorio en GitHub."
+  type        = string
+  default     = "163672449"
+
+  validation {
+    condition     = can(regex("^[0-9]+$", var.github_repository_owner_id))
+    error_message = "github_repository_owner_id debe ser numérico."
+  }
+}
+
+variable "github_repository_id" {
+  description = "ID numérico del repositorio en GitHub."
+  type        = string
+  default     = "1451926069"
+
+  validation {
+    condition     = can(regex("^[0-9]+$", var.github_repository_id))
+    error_message = "github_repository_id debe ser numérico."
+  }
+}
+
 variable "apply_branch" {
   description = "Única rama que puede usar la cuenta de apply. Los pull requests solo obtienen la cuenta de plan (lectura)."
   type        = string
