@@ -1,6 +1,13 @@
-# Backend local TEMPORAL: la etapa 0-bootstrap aún no existe, así que no hay
-# bucket de estado. Cuando exista, borra este archivo, copia backend.tf.example
-# como backend.tf y corre: terraform init -migrate-state
+# Estado remoto en el bucket que crea 0-bootstrap (un prefijo por etapa y
+# entorno). El nombre del bucket no va aquí: se pasa al inicializar, así este
+# archivo sirve en cualquier proyecto.
+#
+#   terraform init -backend-config="bucket=$(terraform -chdir=../../../0-bootstrap output -raw state_bucket)"
+#
+# Para mover un estado local existente al bucket usa -migrate-state, NUNCA
+# -reconfigure (ver docs/runbooks/migrar-estado.md).
 terraform {
-  backend "local" {}
+  backend "gcs" {
+    prefix = "3-networks/qa"
+  }
 }

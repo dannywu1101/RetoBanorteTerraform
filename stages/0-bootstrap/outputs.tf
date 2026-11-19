@@ -25,6 +25,11 @@ output "workload_identity_provider" {
   value       = google_iam_workload_identity_pool_provider.github.name
 }
 
+output "apply_actors" {
+  description = "Usuarios de GitHub que pueden disparar un apply."
+  value       = var.apply_actors
+}
+
 output "github_repository" {
   description = "Repositorio autorizado a usar el pipeline."
   value       = var.github_repository

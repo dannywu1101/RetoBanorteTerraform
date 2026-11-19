@@ -1,0 +1,196 @@
+# Despliegue al hacer merge en main (CLAUDE.md §3.6):
+#   shared → dev (automático) → qa (automático, después de dev) →
+#   plan de prod → 2 aprobaciones → apply de prod.
+#
+# Interruptor: no hace nada hasta que la variable del repo PIPELINE_ENABLED sea
+# "true". Así hacer merge de este archivo no toca la infraestructura antes de
+# migrar el estado al bucket.
+#
+# TF_ROOTS (variable del repo, JSON) decide qué entornos maneja el pipeline.
+# Por defecto ["shared","dev"]: qa y prod cuestan dinero y no se crean hasta
+# que alguien los agregue a propósito.
+#
+# Aprobación: el plan gratuito de GitHub en repos privados no tiene
+# environments con revisores obligatorios, así que la usa la acción
+# manual-approval (ADR 0007).
+name: Apply
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "stages/3-networks/**"
+      - "modules/**"
+      - ".github/workflows/apply.yml"
+      - ".github/actions/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Nunca dos applies a la vez; el segundo espera, no cancela al primero.
+concurrency:
+  group: terraform-apply
+  cancel-in-progress: false
+
+env:
+  TF_VERSION: "1.16.5"
+  TF_IN_AUTOMATION: "true"
+  TF_INPUT: "false"
+  TF_VAR_hub_project_id: ${{ vars.GCP_PROJECT_ID }}
+  TF_VAR_cost_center: ${{ vars.COST_CENTER }}
+  TF_VAR_state_bucket: ${{ vars.TF_STATE_BUCKET }}
+
+jobs:
+  shared:
+    if: vars.PIPELINE_ENABLED == 'true' && contains(fromJSON(vars.TF_ROOTS || '["shared","dev"]'), 'shared')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      ROOT_DIR: stages/3-networks/envs/shared
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: ./.github/actions/terraform-init
+        with:
+          root: ${{ env.ROOT_DIR }}
+          service_account: ${{ vars.GCP_APPLY_SA }}
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          state_bucket: ${{ vars.TF_STATE_BUCKET }}
+          terraform_version: ${{ env.TF_VERSION }}
+      - name: terraform plan
+        run: terraform -chdir="$ROOT_DIR" plan -no-color -out=tfplan
+      - name: terraform apply
+        run: terraform -chdir="$ROOT_DIR" apply -no-color tfplan
+
+  dev:
+    needs: shared
+    # !failure(): corre aunque shared se haya saltado, pero no si falló.
+    if: ${{ !failure() && !cancelled() && vars.PIPELINE_ENABLED == 'true' && contains(fromJSON(vars.TF_ROOTS || '["shared","dev"]'), 'dev') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      ROOT_DIR: stages/3-networks/envs/dev
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: ./.github/actions/terraform-init
+        with:
+          root: ${{ env.ROOT_DIR }}
+          service_account: ${{ vars.GCP_APPLY_SA }}
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          state_bucket: ${{ vars.TF_STATE_BUCKET }}
+          terraform_version: ${{ env.TF_VERSION }}
+      - name: terraform plan
+        run: terraform -chdir="$ROOT_DIR" plan -no-color -out=tfplan
+      - name: terraform apply
+        run: terraform -chdir="$ROOT_DIR" apply -no-color tfplan
+
+  qa:
+    needs: dev
+    if: ${{ !failure() && !cancelled() && vars.PIPELINE_ENABLED == 'true' && contains(fromJSON(vars.TF_ROOTS || '["shared","dev"]'), 'qa') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      ROOT_DIR: stages/3-networks/envs/qa
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: ./.github/actions/terraform-init
+        with:
+          root: ${{ env.ROOT_DIR }}
+          service_account: ${{ vars.GCP_APPLY_SA }}
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          state_bucket: ${{ vars.TF_STATE_BUCKET }}
+          terraform_version: ${{ env.TF_VERSION }}
+      - name: terraform plan
+        run: terraform -chdir="$ROOT_DIR" plan -no-color -out=tfplan
+      - name: terraform apply
+        run: terraform -chdir="$ROOT_DIR" apply -no-color tfplan
+
+  prod-plan:
+    needs: qa
+    if: ${{ !failure() && !cancelled() && vars.PIPELINE_ENABLED == 'true' && contains(fromJSON(vars.TF_ROOTS || '["shared","dev"]'), 'prod') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      ROOT_DIR: stages/3-networks/envs/prod
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: ./.github/actions/terraform-init
+        with:
+          root: ${{ env.ROOT_DIR }}
+          service_account: ${{ vars.GCP_APPLY_SA }}
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          state_bucket: ${{ vars.TF_STATE_BUCKET }}
+          terraform_version: ${{ env.TF_VERSION }}
+      - name: terraform plan
+        run: |
+          set -o pipefail
+          terraform -chdir="$ROOT_DIR" plan -no-color -out=tfplan | tee plan.txt
+          { echo '### Plan de prod (pendiente de 2 aprobaciones)'; echo '```'; tail -c 60000 plan.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      # El plan guardado puede contener valores sensibles en claro (ADR 0005 y
+      # 0007): se guarda solo 1 día y solo para que prod-apply aplique
+      # exactamente lo que se aprobó.
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: tfplan-prod
+          path: stages/3-networks/envs/prod/tfplan
+          retention-days: 1
+          if-no-files-found: error
+
+  prod-approval:
+    needs: prod-plan
+    if: ${{ !failure() && !cancelled() && needs.prod-plan.result == 'success' }}
+    runs-on: ubuntu-latest
+    # Mientras espera consume minutos de Actions (2000 al mes en el plan
+    # gratuito); si nadie aprueba en 60 minutos, el despliegue a prod se cancela.
+    timeout-minutes: 60
+    permissions:
+      issues: write # la acción abre un issue y espera los comentarios "approve"
+    steps:
+      - uses: trstringer/manual-approval@fa642940caf8412403569b28b2db4a1df08a83a3 # v1
+        with:
+          secret: ${{ github.token }}
+          approvers: ${{ vars.PROD_APPROVERS }}
+          minimum-approvals: 2
+          exclude-workflow-initiator-as-approver: true
+          issue-title: "Aprobar despliegue a prod (${{ github.sha }})"
+          issue-body: "Revisa el plan de prod en el resumen del workflow y comenta approve o deny. Se necesitan 2 aprobaciones."
+
+  prod-apply:
+    needs: [prod-plan, prod-approval]
+    if: ${{ !failure() && !cancelled() && needs.prod-approval.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      ROOT_DIR: stages/3-networks/envs/prod
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: ./.github/actions/terraform-init
+        with:
+          root: ${{ env.ROOT_DIR }}
+          service_account: ${{ vars.GCP_APPLY_SA }}
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          state_bucket: ${{ vars.TF_STATE_BUCKET }}
+          terraform_version: ${{ env.TF_VERSION }}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: tfplan-prod
+          path: stages/3-networks/envs/prod
+      # Aplica exactamente el plan aprobado. Si el estado cambió desde entonces,
+      # Terraform rechaza el plan viejo en lugar de aplicar algo distinto.
+      - name: terraform apply (plan aprobado)
+        run: terraform -chdir="$ROOT_DIR" apply -no-color tfplan

@@ -119,15 +119,22 @@ terraform init -backend=false
 terraform test -verbose
 ```
 
-Para desplegar en un proyecto sandbox (todavía no se ha hecho):
+Para desplegar: `shared` y `dev` ya se desplegaron a mano en el proyecto
+sandbox (12 y 20 recursos). Desde ahora el despliegue lo hace el pipeline de
+GitHub Actions; el estado vive en el bucket de 0-bootstrap. Para correrlo en
+local:
 
 ```bash
 gcloud auth application-default login
 cd stages/3-networks/envs/shared
 cp terraform.tfvars.example terraform.tfvars   # llenar hub_project_id y cost_center
-terraform init && terraform plan
+terraform init -backend-config="bucket=<salida state_bucket de 0-bootstrap>"
+terraform plan
 # después, en el mismo orden: envs/dev, envs/qa, envs/prod
 ```
+
+Pasar del estado local al bucket y encender el pipeline:
+[docs/runbooks/migrar-estado.md](../runbooks/migrar-estado.md).
 
 El orden importa: los spokes leen el estado de `envs/shared` para hacer el
 peering y validar que sus rangos no se solapen.

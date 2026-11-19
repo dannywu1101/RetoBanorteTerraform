@@ -29,6 +29,7 @@ resource "google_iam_workload_identity_pool_provider" "github" {
     "attribute.repository"     = "assertion.repository"
     "attribute.ref"            = "assertion.ref"
     "attribute.repository_ref" = "assertion.repository + '@' + assertion.ref"
+    "attribute.actor_ref"      = "assertion.actor + '@' + assertion.ref"
   }
 
   # Primera barrera: solo se aceptan tokens de este repositorio y solo de dos
@@ -51,10 +52,17 @@ resource "google_service_account_iam_member" "plan_wif" {
   member             = "principalSet://iam.googleapis.com/${local.pool_path}/attribute.repository/${var.github_repository}"
 }
 
-# Solo los workflows que corren en la rama principal pueden usar la cuenta de
-# apply. Un pull request desde otra rama no obtiene permisos de escritura.
+# Solo los workflows que corren en la rama principal Y que dispararon personas
+# del equipo pueden usar la cuenta de apply. Un pull request desde otra rama no
+# obtiene permisos de escritura, y un push hecho por alguien fuera de la lista
+# (por ejemplo, un colaborador nuevo o un bot) tampoco. Es una defensa extra
+# porque el plan gratuito de GitHub no permite proteger la rama main (ADR 0007).
+# El atributo actor_ref no incluye el repositorio, pero la condición del
+# proveedor ya rechaza tokens de cualquier otro repositorio.
 resource "google_service_account_iam_member" "apply_wif" {
+  for_each = toset(var.apply_actors)
+
   service_account_id = google_service_account.apply.name
   role               = "roles/iam.workloadIdentityUser"
-  member             = "principalSet://iam.googleapis.com/${local.pool_path}/attribute.repository_ref/${var.github_repository}@refs/heads/${var.apply_branch}"
+  member             = "principalSet://iam.googleapis.com/${local.pool_path}/attribute.actor_ref/${each.value}@refs/heads/${var.apply_branch}"
 }

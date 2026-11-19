@@ -20,4 +20,4 @@ cost_center    = "TODO-centro-de-costo"   # TODO(equipo)
 # 203.0.113.x es un rango de documentación (RFC 5737), NO son IPs de Banorte.
 # onprem_vpn_peer_ips  = ["203.0.113.10", "203.0.113.11"]
 # onprem_asn           = 65001
-# vpn_shared_secret_id = "projects/TODO-proyecto/secrets/TODO-psk-vpn" # TODO(2-security)
+# vpn_shared_secret_id = "TODO"  # salida vpn_psk_secret_id de 2-security (docs/runbooks/cargar-secreto-vpn.md)

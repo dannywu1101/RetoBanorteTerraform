@@ -1,0 +1,5 @@
+# Copia este archivo como terraform.tfvars y llena los valores.
+# terraform.tfvars NO se versiona (ver .gitignore).
+
+project_id  = "TODO-id-del-proyecto" # sandbox: tu proyecto de pruebas
+cost_center = "TODO-centro-de-costo" # TODO(equipo)
