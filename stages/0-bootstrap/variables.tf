@@ -74,6 +74,18 @@ variable "apply_branch" {
   }
 }
 
+# TODO(equipo): agregar el usuario de GitHub de Fernando cuando sea colaborador.
+variable "apply_actors" {
+  description = "Usuarios de GitHub del equipo que pueden disparar un terraform apply (al hacer merge o push a la rama principal). Cualquier otro usuario es rechazado por GCP."
+  type        = list(string)
+  default     = ["dannywu1101", "gmonmarr", "mcardenas3"]
+
+  validation {
+    condition     = length(var.apply_actors) > 0 && alltrue([for a in var.apply_actors : can(regex("^[A-Za-z0-9-]{1,39}$", a))])
+    error_message = "apply_actors debe tener al menos un usuario de GitHub válido."
+  }
+}
+
 # Lo que el pipeline necesita para aplicar 3-networks. Se agregarán roles al
 # llegar a 2-security y 5-workloads. Nunca roles/owner ni roles/editor.
 variable "apply_sa_roles" {

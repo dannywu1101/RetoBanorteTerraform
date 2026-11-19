@@ -1,0 +1,46 @@
+# Pasos comunes de cada job que toca GCP: autenticarse con Workload Identity
+# (sin llaves), instalar Terraform e inicializar la raíz contra el bucket de
+# estado. El job que la usa debe tener el permiso id-token: write.
+name: terraform-init
+description: Autentica en GCP con Workload Identity e inicializa una raíz de Terraform.
+
+inputs:
+  root:
+    description: Carpeta de la raíz, p. ej. stages/3-networks/envs/dev
+    required: true
+  service_account:
+    description: Cuenta de servicio a usar (plan o apply)
+    required: true
+  workload_identity_provider:
+    description: Nombre completo del proveedor WIF (salida de 0-bootstrap)
+    required: true
+  state_bucket:
+    description: Bucket de estado (salida de 0-bootstrap)
+    required: true
+  terraform_version:
+    description: Versión de Terraform
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Autenticar en GCP (Workload Identity, sin llaves)
+      uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed # v2
+      with:
+        workload_identity_provider: ${{ inputs.workload_identity_provider }}
+        service_account: ${{ inputs.service_account }}
+
+    - name: Instalar Terraform
+      uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3
+      with:
+        terraform_version: ${{ inputs.terraform_version }}
+        # Sin el wrapper, los códigos de salida de terraform llegan intactos
+        # (drift usa -detailed-exitcode: 0, 1 o 2).
+        terraform_wrapper: false
+
+    - name: terraform init
+      shell: bash
+      env:
+        ROOT: ${{ inputs.root }}
+        BUCKET: ${{ inputs.state_bucket }}
+      run: terraform -chdir="$ROOT" init -input=false -backend-config="bucket=$BUCKET"

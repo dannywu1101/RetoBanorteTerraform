@@ -1,0 +1,119 @@
+# CI de cada pull request hacia main.
+#   1. verificar: fmt, validate, terraform test, tflint y checkov (no toca GCP).
+#   2. plan: terraform plan de cada raíz con la cuenta de SOLO LECTURA, y lo
+#      publica como comentario en el PR. Se salta hasta que PIPELINE_ENABLED
+#      sea "true" (ver docs/runbooks/migrar-estado.md).
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+env:
+  TF_VERSION: "1.16.5"
+  TF_IN_AUTOMATION: "true"
+  TF_INPUT: "false"
+
+jobs:
+  verificar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+          terraform_wrapper: false
+
+      - uses: terraform-linters/setup-tflint@90f302c255ef959cbfb4bd10581afecdb7ece3e6 # v4
+        with:
+          tflint_version: v0.66.0
+
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.12"
+
+      - name: Instalar checkov
+        run: pip install "checkov==3.4.3"
+
+      # verificar.sh inicializa ~16 carpetas; con caché el proveedor de Google
+      # se descarga una sola vez.
+      - name: Caché de proveedores de Terraform
+        run: |
+          mkdir -p "$RUNNER_TEMP/tf-plugin-cache"
+          echo "TF_PLUGIN_CACHE_DIR=$RUNNER_TEMP/tf-plugin-cache" >> "$GITHUB_ENV"
+
+      # El mismo script que corre el equipo en local.
+      - name: Verificar (fmt, validate, test, tflint, checkov)
+        env:
+          GITHUB_TOKEN: ${{ github.token }} # tflint --init descarga el plugin de google
+        run: ./scripts/verificar.sh
+
+  plan:
+    needs: verificar
+    if: vars.PIPELINE_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      id-token: write      # Workload Identity
+      pull-requests: write # comentar el plan
+    strategy:
+      fail-fast: false
+      matrix:
+        root: ${{ fromJSON(vars.TF_ROOTS || '["shared","dev"]') }}
+    env:
+      ROOT_DIR: stages/3-networks/envs/${{ matrix.root }}
+      TF_VAR_hub_project_id: ${{ vars.GCP_PROJECT_ID }}
+      TF_VAR_cost_center: ${{ vars.COST_CENTER }}
+      TF_VAR_state_bucket: ${{ vars.TF_STATE_BUCKET }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - uses: ./.github/actions/terraform-init
+        with:
+          root: ${{ env.ROOT_DIR }}
+          service_account: ${{ vars.GCP_PLAN_SA }}
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          state_bucket: ${{ vars.TF_STATE_BUCKET }}
+          terraform_version: ${{ env.TF_VERSION }}
+
+      # -lock=false: la cuenta de plan solo puede leer el estado, no escribir
+      # el archivo de bloqueo.
+      - name: terraform plan
+        run: |
+          set -o pipefail
+          terraform -chdir="$ROOT_DIR" plan -lock=false -no-color | tee plan.txt
+
+      - name: Comentar el plan en el PR
+        if: always()
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
+        env:
+          ROOT: ${{ matrix.root }}
+        with:
+          script: |
+            const fs = require('fs');
+            const root = process.env.ROOT;
+            const marker = `<!-- terraform-plan-${root} -->`;
+            let plan = fs.existsSync('plan.txt') ? fs.readFileSync('plan.txt', 'utf8') : 'El plan no se generó; revisa el log del job.';
+            const limite = 60000;
+            if (plan.length > limite) plan = '…(recortado)\n' + plan.slice(-limite);
+            const resumen = (plan.match(/^(Plan:.*|No changes\..*)$/m) || ['sin resumen'])[0];
+            const body = `${marker}\n### terraform plan · \`${root}\`\n**${resumen}**\n\n<details><summary>Ver plan completo</summary>\n\n\`\`\`\n${plan}\n\`\`\`\n</details>`;
+            const { owner, repo } = context.repo;
+            const issue_number = context.issue.number;
+            const comentarios = await github.paginate(github.rest.issues.listComments, { owner, repo, issue_number });
+            const previo = comentarios.find(c => c.body && c.body.startsWith(marker));
+            if (previo) {
+              await github.rest.issues.updateComment({ owner, repo, comment_id: previo.id, body });
+            } else {
+              await github.rest.issues.createComment({ owner, repo, issue_number, body });
+            }

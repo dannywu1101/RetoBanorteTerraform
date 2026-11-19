@@ -12,5 +12,6 @@ escribe uno nuevo que lo reemplaza.
 | [0004](0004-modo-sandbox.md) | Dos modos: sandbox y landing zone | Aceptada |
 | [0005](0005-secreto-vpn-en-estado.md) | La clave de la VPN queda en el estado de Terraform | **Abierta: decide el equipo** |
 | [0006](0006-bootstrap-permanente-y-wif.md) | Bootstrap permanente: estado en bucket CMEK y pipeline con Workload Identity | Aceptada |
+| [0007](0007-pipeline-sin-github-pro.md) | Pipeline de CI/CD sin GitHub Pro: aprobación con acción, restricción por usuario y alertas | Aceptada (temporal) |
 
 Formato: contexto → decisión → alternativas → consecuencias.

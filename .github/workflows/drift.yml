@@ -1,0 +1,89 @@
+# Revisión diaria de drift (CLAUDE.md §3.6): compara la infraestructura real
+# con el código. Si alguien cambió algo a mano en la consola, abre un issue.
+# Usa la cuenta de SOLO LECTURA; nunca corrige nada por sí mismo.
+name: Drift
+
+on:
+  schedule:
+    - cron: "0 13 * * *" # 7:00 en Ciudad de México
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  TF_VERSION: "1.16.5"
+  TF_IN_AUTOMATION: "true"
+  TF_INPUT: "false"
+  TF_VAR_hub_project_id: ${{ vars.GCP_PROJECT_ID }}
+  TF_VAR_cost_center: ${{ vars.COST_CENTER }}
+  TF_VAR_state_bucket: ${{ vars.TF_STATE_BUCKET }}
+
+jobs:
+  drift:
+    if: vars.PIPELINE_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      id-token: write
+      issues: write
+    strategy:
+      fail-fast: false
+      matrix:
+        root: ${{ fromJSON(vars.TF_ROOTS || '["shared","dev"]') }}
+    env:
+      ROOT: ${{ matrix.root }}
+      ROOT_DIR: stages/3-networks/envs/${{ matrix.root }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - uses: ./.github/actions/terraform-init
+        with:
+          root: ${{ env.ROOT_DIR }}
+          service_account: ${{ vars.GCP_PLAN_SA }}
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          state_bucket: ${{ vars.TF_STATE_BUCKET }}
+          terraform_version: ${{ env.TF_VERSION }}
+
+      # -detailed-exitcode: 0 = sin cambios, 1 = error, 2 = hay drift.
+      - name: Buscar drift
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set +e
+          terraform -chdir="$ROOT_DIR" plan -lock=false -detailed-exitcode -no-color > plan.txt 2>&1
+          code=$?
+          set -e
+
+          if [ "$code" -eq 0 ]; then
+            echo "Sin drift en $ROOT."
+            exit 0
+          fi
+          if [ "$code" -ne 2 ]; then
+            cat plan.txt
+            exit 1
+          fi
+
+          titulo="Drift detectado en $ROOT"
+          {
+            echo "La infraestructura real de \`$ROOT\` ya no coincide con el código."
+            echo "Alguien la cambió fuera del pipeline. Revisa y corrige con un pull request."
+            echo
+            echo "Corrida: $RUN_URL"
+            echo
+            echo '```'
+            grep -E '^(Plan:|  # )' plan.txt | head -50
+            echo '```'
+          } > cuerpo.md
+
+          existente=$(gh issue list --repo "$REPO" --state open --search "in:title \"$titulo\"" --json number --jq '.[0].number')
+          if [ -n "$existente" ]; then
+            gh issue comment "$existente" --repo "$REPO" --body-file cuerpo.md
+          else
+            gh issue create --repo "$REPO" --title "$titulo" --body-file cuerpo.md
+          fi
+          cat plan.txt
+          exit 1

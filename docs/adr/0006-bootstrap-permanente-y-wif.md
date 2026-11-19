@@ -31,8 +31,8 @@ proyecto semilla: usa uno existente.
 
 Detalles de seguridad:
 
-- El proveedor WIF **solo acepta tokens de `dannywu1101/RetoBanorteTerraform` y solo de dos eventos**: push a `main` o pull request. Si un workflow usa *environments* de GitHub, su `sub` cambia y hay que agregarlo a la condición.
-- La cuenta de apply se liga a `repositorio@refs/heads/main`: un pull request desde otra rama solo obtiene la cuenta de plan.
+- El proveedor WIF **solo acepta tokens de `dannywu1101/RetoBanorteTerraform` y solo de dos eventos**: push a `main` o pull request. Los workflows no usan *environments* de GitHub (no existen en el plan gratuito, ver [ADR 0007](0007-pipeline-sin-github-pro.md)); si se agregan, su `sub` cambia y hay que ampliar la condición.
+- La cuenta de apply se liga a `usuario@refs/heads/main` para cada usuario de `apply_actors`: solo los tokens de `main` disparados por el equipo la obtienen. Un pull request desde otra rama solo obtiene la cuenta de plan.
 - Ninguna cuenta tiene roles básicos (`owner`, `editor`, `viewer`); una validación lo impide. La cuenta de plan usa `compute.viewer`, `dns.reader` y `secretmanager.viewer`.
 - La cuenta de plan solo lee el estado; el workflow de PR corre `terraform plan -lock=false`.
 - Los permisos humanos van a grupos (`state_admin_groups`, `kms_admin_groups`), vacíos hasta que existan los grupos `gcp-*`.
@@ -60,7 +60,7 @@ destruye la red**, nunca 0-bootstrap.
 - El estado sale de las computadoras del equipo (ver [runbook](../runbooks/migrar-estado.md)).
 - El estado de 3-networks, que contendrá la clave de la VPN real, queda cifrado con CMEK y con acceso auditado. **No queda restringido del todo:** la cuenta de plan puede leer todo el bucket y cualquier autor de un pull request puede usar esa cuenta. Con una VPN real, quien abra un PR podría leer la clave. Es un riesgo abierto del [ADR 0005](0005-secreto-vpn-en-estado.md); una mitigación posible es separar el estado de la VPN en un prefijo que la cuenta de plan no pueda leer.
 - **"Apply solo desde `main`" depende de la protección de la rama `main` en GitHub** (revisiones obligatorias, sin push directo). Esa protección es un ajuste de GitHub, no de Terraform: **deuda manual pendiente** según la regla 6 de CLAUDE.md, hasta que se configure con código o se documente su configuración.
-- **La condición de WIF solo acepta push a `main` y pull requests.** El CI debe usar el disparador `pull_request`; un push a cualquier otra rama no puede autenticarse. Si se usan *environments* de GitHub (la forma estándar de pedir 2 revisores para prod, §3.6), el `sub` cambia a `repo:<repo>:environment:<nombre>` y **habrá que ampliar la condición en la etapa de CI**.
+- **La condición de WIF solo acepta push a `main` y pull requests.** El CI debe usar el disparador `pull_request`; un push a cualquier otra rama no puede autenticarse. Como el plan gratuito de GitHub no tiene *environments*, los 2 revisores de prod se resolvieron con otra aprobación ([ADR 0007](0007-pipeline-sin-github-pro.md)). Si después se usan environments, el `sub` cambia a `repo:<repo>:environment:<nombre>` y habrá que ampliar la condición.
 - Los roles del pipeline crecerán con cada etapa (KMS en 2-security, GKE y Cloud SQL en 5-workloads); cada rol nuevo se agrega a `apply_sa_roles` con un comentario de por qué.
 - Pendiente: validar en CI que los roles de lectura de la cuenta de plan alcanzan para todos los recursos (por ejemplo, leer la conexión de Private Service Access o el valor del secreto de la VPN real, que `secretmanager.viewer` no da).
 - En landing zone, el proyecto semilla debería crearse aquí mismo con la organización y la cuenta de facturación (pendiente 3).

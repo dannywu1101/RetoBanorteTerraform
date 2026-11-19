@@ -102,8 +102,13 @@ run "apply_solo_desde_main_y_plan_desde_cualquier_rama" {
   command = plan
 
   assert {
-    condition     = endswith(google_service_account_iam_member.apply_wif.member, "/attribute.repository_ref/dannywu1101/RetoBanorteTerraform@refs/heads/main")
-    error_message = "La cuenta de apply solo debe poder usarse desde la rama main."
+    condition     = alltrue([for m in google_service_account_iam_member.apply_wif : endswith(m.member, "@refs/heads/main") && strcontains(m.member, "/attribute.actor_ref/")])
+    error_message = "La cuenta de apply solo debe poder usarse desde la rama main y por actor."
+  }
+
+  assert {
+    condition     = toset(keys(google_service_account_iam_member.apply_wif)) == toset(["dannywu1101", "gmonmarr", "mcardenas3"])
+    error_message = "Solo los usuarios del equipo pueden disparar un apply."
   }
 
   assert {
@@ -222,4 +227,14 @@ run "falla_con_viewer_en_la_cuenta_de_plan" {
   }
 
   expect_failures = [var.plan_sa_roles]
+}
+
+run "falla_sin_usuarios_para_apply" {
+  command = plan
+
+  variables {
+    apply_actors = []
+  }
+
+  expect_failures = [var.apply_actors]
 }

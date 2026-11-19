@@ -1,0 +1,37 @@
+# Alerta de push directo a main. El plan gratuito de GitHub en repos privados
+# no permite proteger la rama, así que no se puede BLOQUEAR un push directo;
+# este workflow al menos lo DETECTA y abre un issue (control detectivo, ADR 0007).
+name: Push directo a main
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  revisar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+      issues: write
+    steps:
+      - name: ¿El commit vino de un pull request?
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+          ACTOR: ${{ github.actor }}
+        run: |
+          prs=$(gh api "repos/$REPO/commits/$SHA/pulls" --jq 'length')
+          if [ "$prs" != "0" ]; then
+            echo "El commit $SHA viene de un pull request."
+            exit 0
+          fi
+          gh issue create --repo "$REPO" \
+            --title "Push directo a main sin pull request ($SHA)" \
+            --body "El usuario @$ACTOR subió el commit $SHA directo a main, sin pull request ni revisión. Revisa el cambio; si toca infraestructura, el pipeline de apply pudo haberlo desplegado."
+          exit 1

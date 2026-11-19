@@ -37,6 +37,11 @@ de estado y la puede usar cualquier pull request del repositorio. Con la VPN
 real encendida, quien abra un PR podría leer la clave desde el estado. Ver
 [ADR 0006](0006-bootstrap-permanente-y-wif.md).
 
+Además, el workflow de apply guarda el plan de prod como artifact entre jobs
+(para aplicar exactamente lo aprobado). Ese archivo puede contener la clave en
+claro y lo puede descargar cualquiera con acceso de lectura al repo durante 1
+día. Ver [ADR 0007](0007-pipeline-sin-github-pro.md).
+
 ## Consecuencias
 
 - Mientras no se decida, el código usa la opción 1 y la variable está marcada
