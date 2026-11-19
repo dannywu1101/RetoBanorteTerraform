@@ -13,5 +13,6 @@ escribe uno nuevo que lo reemplaza.
 | [0005](0005-secreto-vpn-en-estado.md) | La clave de la VPN queda en el estado de Terraform | **Abierta: decide el equipo** |
 | [0006](0006-bootstrap-permanente-y-wif.md) | Bootstrap permanente: estado en bucket CMEK y pipeline con Workload Identity | Aceptada |
 | [0007](0007-pipeline-sin-github-pro.md) | Pipeline de CI/CD sin GitHub Pro: aprobación con acción, restricción por usuario y alertas | Aceptada (temporal) |
+| [0008](0008-llaves-y-secretos.md) | Llaves propias (CMEK) por entorno y servicio, y secreto de la VPN | Aceptada; VPC-SC bloqueado por falta de organización |
 
 Formato: contexto → decisión → alternativas → consecuencias.
