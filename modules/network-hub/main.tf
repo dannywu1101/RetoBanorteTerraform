@@ -10,6 +10,10 @@ locals {
 }
 
 resource "google_compute_network" "this" {
+  # Falso positivo: CKV2_GCP_18 solo reconoce reglas clásicas (google_compute_firewall).
+  # Esta VPC se protege con una política de firewall de red (módulo firewall:
+  # google_compute_network_firewall_policy + su asociación) que termina en deny-all.
+  #checkov:skip=CKV2_GCP_18:La VPC usa una network firewall policy con deny-all (módulo firewall), no reglas clásicas
   project = var.project_id
   name    = "${var.name_prefix}-vpc"
 
