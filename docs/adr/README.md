@@ -11,5 +11,6 @@ escribe uno nuevo que lo reemplaza.
 | [0003](0003-rangos-reservados.md) | Reservar desde ahora rangos de GKE, proxy-only y PSA | Propuesta; pendiente de Guillermo y Banorte |
 | [0004](0004-modo-sandbox.md) | Dos modos: sandbox y landing zone | Aceptada |
 | [0005](0005-secreto-vpn-en-estado.md) | La clave de la VPN queda en el estado de Terraform | **Abierta: decide el equipo** |
+| [0006](0006-bootstrap-permanente-y-wif.md) | Bootstrap permanente: estado en bucket CMEK y pipeline con Workload Identity | Aceptada |
 
 Formato: contexto → decisión → alternativas → consecuencias.

@@ -1,0 +1,66 @@
+# ADR 0006 — Bootstrap permanente con Workload Identity Federation
+
+- **Estado:** aceptada.
+- **Fecha:** 2026-11-19
+
+## Contexto
+
+Las etapas de Terraform necesitan un lugar compartido para su estado y una
+identidad para el pipeline de GitHub Actions. Reglas que aplican:
+
+- **Regla 2:** ninguna llave JSON de cuenta de servicio.
+- **Regla 4:** datos cifrados con llaves propias (CMEK).
+- **Sección 3.6:** `dev` se aplica en automático, `prod` con 2 revisores; nada se aplica a mano.
+
+No hay organización de GCP (pendiente 3), así que la etapa no puede crear el
+proyecto semilla: usa uno existente.
+
+## Decisión
+
+`stages/0-bootstrap` crea, en el proyecto semilla:
+
+| Recurso | Por qué |
+|---|---|
+| APIs declaradas como código | Las que se habían habilitado a mano con `gcloud` quedan bajo Terraform |
+| Llave KMS con rotación de 90 días | Cifra el estado (regla 4) |
+| Bucket de estado con versionado y sin acceso público | Estado compartido y recuperable; el backend gcs aporta el bloqueo |
+| Cuenta `bnt-common-tf-plan` (solo lectura) | `terraform plan` en pull requests |
+| Cuenta `bnt-common-tf-apply` | `terraform apply`, solo desde `main` |
+| Pool y proveedor WIF para GitHub | Autenticación sin llaves |
+| Logs de auditoría de acceso a datos de Storage | Quién leyó el estado (CIS 2.1) |
+
+Detalles de seguridad:
+
+- El proveedor WIF **solo acepta tokens de `dannywu1101/RetoBanorteTerraform` y solo de dos eventos**: push a `main` o pull request. Si un workflow usa *environments* de GitHub, su `sub` cambia y hay que agregarlo a la condición.
+- La cuenta de apply se liga a `repositorio@refs/heads/main`: un pull request desde otra rama solo obtiene la cuenta de plan.
+- Ninguna cuenta tiene roles básicos (`owner`, `editor`, `viewer`); una validación lo impide. La cuenta de plan usa `compute.viewer`, `dns.reader` y `secretmanager.viewer`.
+- La cuenta de plan solo lee el estado; el workflow de PR corre `terraform plan -lock=false`.
+- Los permisos humanos van a grupos (`state_admin_groups`, `kms_admin_groups`), vacíos hasta que existan los grupos `gcp-*`.
+
+## Esta etapa no se destruye
+
+- Las llaves KMS **no se pueden borrar** en GCP: `destroy` solo las desactiva y un nuevo `apply` falla porque el nombre ya existe.
+- Un pool de WIF borrado queda bloqueado **30 días** y su nombre no se puede reusar.
+- El bucket guarda el estado de todas las etapas.
+
+Por eso la llave y el bucket tienen `prevent_destroy`, y en las demos **solo se
+destruye la red**, nunca 0-bootstrap.
+
+## Alternativas descartadas
+
+| Opción | Por qué no |
+|---|---|
+| Llave JSON guardada como secreto de GitHub | Viola la regla 2; una llave filtrada da acceso permanente |
+| Una sola cuenta para plan y apply | Un pull request de cualquier rama podría modificar la infraestructura |
+| Bucket con la llave por defecto de Google | Viola la regla 4 |
+| Bucket aparte para los access logs (CKV_GCP_62) | Duplica los audit logs de acceso a datos y necesitaría su propio CMEK |
+
+## Consecuencias
+
+- El estado sale de las computadoras del equipo (ver [runbook](../runbooks/migrar-estado.md)).
+- El estado de 3-networks, que contendrá la clave de la VPN real, queda cifrado con CMEK y con acceso auditado. **No queda restringido del todo:** la cuenta de plan puede leer todo el bucket y cualquier autor de un pull request puede usar esa cuenta. Con una VPN real, quien abra un PR podría leer la clave. Es un riesgo abierto del [ADR 0005](0005-secreto-vpn-en-estado.md); una mitigación posible es separar el estado de la VPN en un prefijo que la cuenta de plan no pueda leer.
+- **"Apply solo desde `main`" depende de la protección de la rama `main` en GitHub** (revisiones obligatorias, sin push directo). Esa protección es un ajuste de GitHub, no de Terraform: **deuda manual pendiente** según la regla 6 de CLAUDE.md, hasta que se configure con código o se documente su configuración.
+- **La condición de WIF solo acepta push a `main` y pull requests.** El CI debe usar el disparador `pull_request`; un push a cualquier otra rama no puede autenticarse. Si se usan *environments* de GitHub (la forma estándar de pedir 2 revisores para prod, §3.6), el `sub` cambia a `repo:<repo>:environment:<nombre>` y **habrá que ampliar la condición en la etapa de CI**.
+- Los roles del pipeline crecerán con cada etapa (KMS en 2-security, GKE y Cloud SQL en 5-workloads); cada rol nuevo se agrega a `apply_sa_roles` con un comentario de por qué.
+- Pendiente: validar en CI que los roles de lectura de la cuenta de plan alcanzan para todos los recursos (por ejemplo, leer la conexión de Private Service Access o el valor del secreto de la VPN real, que `secretmanager.viewer` no da).
+- En landing zone, el proyecto semilla debería crearse aquí mismo con la organización y la cuenta de facturación (pendiente 3).

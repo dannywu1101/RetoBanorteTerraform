@@ -1,0 +1,8 @@
+# Backend definitivo de 0-bootstrap: el bucket que crea esta misma etapa.
+# El nombre sale de: terraform output -raw state_bucket
+terraform {
+  backend "gcs" {
+    bucket = "TODO-salida-state_bucket"
+    prefix = "0-bootstrap"
+  }
+}

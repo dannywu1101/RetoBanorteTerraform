@@ -1,0 +1,158 @@
+variable "project_id" {
+  description = "Proyecto semilla donde viven el estado y la identidad del pipeline. En sandbox es el proyecto de pruebas; en landing zone, el proyecto bootstrap. Esta etapa no crea proyectos."
+  type        = string
+
+  validation {
+    condition     = can(regex("^[a-z][a-z0-9-]{4,28}[a-z0-9]$", var.project_id))
+    error_message = "project_id debe ser un ID de proyecto de GCP válido (6-30 caracteres, minúsculas, dígitos y guiones)."
+  }
+}
+
+variable "region" {
+  description = "Región del bucket de estado y de su llave KMS (deben coincidir)."
+  type        = string
+  default     = "us-central1"
+
+  validation {
+    condition     = contains(["us-central1", "us-east4"], var.region)
+    error_message = "Solo se permiten las regiones us-central1 y us-east4."
+  }
+}
+
+variable "state_bucket_name" {
+  description = "Nombre del bucket de estado. null = bnt-common-tfstate-<número de proyecto>, que es único en todo GCS."
+  type        = string
+  default     = null
+
+  validation {
+    condition     = var.state_bucket_name == null || can(regex("^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$", var.state_bucket_name))
+    error_message = "El nombre del bucket debe tener 3-63 caracteres: minúsculas, dígitos y guiones."
+  }
+}
+
+variable "state_noncurrent_versions" {
+  description = "Cuántas versiones anteriores de cada archivo de estado se conservan (para recuperarse de un estado dañado)."
+  type        = number
+  default     = 10
+
+  validation {
+    condition     = var.state_noncurrent_versions >= 3 && var.state_noncurrent_versions <= 100
+    error_message = "Conserva entre 3 y 100 versiones."
+  }
+}
+
+variable "key_rotation_period" {
+  description = "Cada cuánto rota la llave KMS del estado, en segundos con sufijo s. CLAUDE.md fija 90 días como máximo (7776000s)."
+  type        = string
+  default     = "7776000s" # 90 días
+
+  validation {
+    condition     = can(regex("^[0-9]+s$", var.key_rotation_period)) && try(tonumber(trimsuffix(var.key_rotation_period, "s")) >= 86400 && tonumber(trimsuffix(var.key_rotation_period, "s")) <= 7776000, false)
+    error_message = "La rotación debe estar entre 1 día (86400s) y 90 días (7776000s)."
+  }
+}
+
+variable "github_repository" {
+  description = "Repositorio de GitHub (dueño/nombre) cuyo pipeline puede autenticarse en GCP. Cualquier otro repositorio es rechazado."
+  type        = string
+  default     = "dannywu1101/RetoBanorteTerraform"
+
+  validation {
+    condition     = can(regex("^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$", var.github_repository))
+    error_message = "github_repository debe tener el formato dueño/repositorio."
+  }
+}
+
+variable "apply_branch" {
+  description = "Única rama que puede usar la cuenta de apply. Los pull requests solo obtienen la cuenta de plan (lectura)."
+  type        = string
+  default     = "main"
+
+  validation {
+    condition     = can(regex("^[A-Za-z0-9._/-]+$", var.apply_branch))
+    error_message = "apply_branch debe ser un nombre de rama válido."
+  }
+}
+
+# Lo que el pipeline necesita para aplicar 3-networks. Se agregarán roles al
+# llegar a 2-security y 5-workloads. Nunca roles/owner ni roles/editor.
+variable "apply_sa_roles" {
+  description = "Roles de proyecto de la cuenta que ejecuta terraform apply desde la rama principal."
+  type        = list(string)
+  default = [
+    "roles/compute.networkAdmin",            # VPC, subredes, routers, NAT, VPN, peering
+    "roles/compute.securityAdmin",           # políticas de firewall y Cloud Armor
+    "roles/dns.admin",                       # zonas y políticas DNS
+    "roles/servicenetworking.networksAdmin", # Private Service Access
+    "roles/secretmanager.secretAccessor",    # leer la clave de la VPN real
+  ]
+
+  validation {
+    condition     = length(setintersection(toset(var.apply_sa_roles), toset(["roles/owner", "roles/editor", "roles/viewer"]))) == 0
+    error_message = "La cuenta del pipeline no puede tener roles básicos (owner, editor, viewer)."
+  }
+}
+
+variable "plan_sa_roles" {
+  description = "Roles de proyecto de la cuenta de solo lectura que ejecuta terraform plan en los pull requests."
+  type        = list(string)
+  # Roles de lectura específicos: los roles básicos (viewer) dan lectura a todo
+  # el proyecto y CIS pide no usarlos (CKV_GCP_117).
+  default = [
+    "roles/compute.viewer",       # redes, firewall, VPN, Cloud Armor
+    "roles/dns.reader",           # zonas y políticas DNS
+    "roles/secretmanager.viewer", # metadatos de secretos (no su valor)
+  ]
+
+  validation {
+    condition     = length(setintersection(toset(var.plan_sa_roles), toset(["roles/owner", "roles/editor", "roles/viewer"]))) == 0
+    error_message = "La cuenta de plan no puede tener roles básicos (owner, editor, viewer)."
+  }
+}
+
+# TODO(equipo): los grupos gcp-* aún no existen (pendiente 4 de CLAUDE.md).
+variable "state_admin_groups" {
+  description = "Grupos (correo) que administran el bucket de estado, p. ej. gcp-red-admins@banorte.com. Permisos solo a grupos, nunca a personas."
+  type        = list(string)
+  default     = []
+
+  validation {
+    condition     = alltrue([for g in var.state_admin_groups : can(regex("^[^@\\s]+@[^@\\s]+\\.[a-z]{2,}$", g))])
+    error_message = "state_admin_groups debe contener correos de grupo válidos."
+  }
+}
+
+# TODO(equipo): grupo gcp-seguridad-admins.
+variable "kms_admin_groups" {
+  description = "Grupos (correo) que administran la llave KMS del estado."
+  type        = list(string)
+  default     = []
+
+  validation {
+    condition     = alltrue([for g in var.kms_admin_groups : can(regex("^[^@\\s]+@[^@\\s]+\\.[a-z]{2,}$", g))])
+    error_message = "kms_admin_groups debe contener correos de grupo válidos."
+  }
+}
+
+variable "app" {
+  description = "Etiqueta app."
+  type        = string
+  default     = "bootstrap"
+}
+
+variable "owner" {
+  description = "Etiqueta owner."
+  type        = string
+  default     = "gcp-seguridad-admins"
+}
+
+# TODO(equipo): centro de costo real; no se asume un valor.
+variable "cost_center" {
+  description = "Etiqueta cost_center."
+  type        = string
+
+  validation {
+    condition     = can(regex("^[a-z0-9_-]{1,63}$", var.cost_center))
+    error_message = "cost_center debe usar solo minúsculas, dígitos, guiones o guion bajo (regla de etiquetas de GCP)."
+  }
+}

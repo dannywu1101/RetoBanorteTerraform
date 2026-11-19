@@ -1,0 +1,13 @@
+# Copia este archivo como terraform.tfvars y llena los valores.
+# terraform.tfvars NO se versiona (ver .gitignore).
+
+project_id  = "TODO-id-del-proyecto" # sandbox: tu proyecto de pruebas
+cost_center = "TODO-centro-de-costo" # TODO(equipo)
+
+# Ya vienen con el valor recomendado; cámbialos solo si hace falta.
+# github_repository = "dannywu1101/RetoBanorteTerraform"
+# apply_branch      = "main"
+
+# TODO(equipo): grupos gcp-* cuando existan (pendiente 4 de CLAUDE.md).
+# state_admin_groups = ["gcp-red-admins@TODO-dominio"]
+# kms_admin_groups   = ["gcp-seguridad-admins@TODO-dominio"]
