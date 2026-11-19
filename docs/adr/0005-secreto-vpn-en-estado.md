@@ -30,6 +30,13 @@ Resultado: la PSK queda guardada en el `terraform.tfstate` de `envs/shared`
 3. **Crear los túneles fuera de Terraform.** Viola "nada se crea desde la
    consola"; descartada.
 
+## Riesgo agregado con 0-bootstrap (2026-11-19)
+
+La cuenta de plan del pipeline (`bnt-common-tf-plan`) puede leer todo el bucket
+de estado y la puede usar cualquier pull request del repositorio. Con la VPN
+real encendida, quien abra un PR podría leer la clave desde el estado. Ver
+[ADR 0006](0006-bootstrap-permanente-y-wif.md).
+
 ## Consecuencias
 
 - Mientras no se decida, el código usa la opción 1 y la variable está marcada

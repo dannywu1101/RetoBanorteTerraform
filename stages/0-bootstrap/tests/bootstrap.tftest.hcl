@@ -1,0 +1,225 @@
+# Pruebas de 0-bootstrap. Proveedor simulado: no tocan GCP ni necesitan
+# credenciales.
+
+mock_provider "google" {}
+
+override_data {
+  target = data.google_project.this
+  values = { number = "123456789012" }
+}
+
+# El email del service agent se conoce hasta el apply (el data source espera a
+# que se habiliten las APIs), así que en estas pruebas de plan no se compara.
+
+variables {
+  project_id  = "bnt-sandbox-test"
+  cost_center = "test"
+}
+
+run "bucket_de_estado_seguro" {
+  command = plan
+
+  assert {
+    condition     = google_storage_bucket.state.name == "bnt-common-tfstate-123456789012"
+    error_message = "Por defecto el bucket se nombra con el número de proyecto."
+  }
+
+  assert {
+    condition     = google_storage_bucket.state.location == "US-CENTRAL1"
+    error_message = "El bucket debe estar en us-central1, junto a su llave."
+  }
+
+  assert {
+    condition     = google_storage_bucket.state.versioning[0].enabled
+    error_message = "El bucket debe tener versionado para recuperar estados dañados."
+  }
+
+  assert {
+    condition     = google_storage_bucket.state.uniform_bucket_level_access && google_storage_bucket.state.public_access_prevention == "enforced"
+    error_message = "El bucket debe tener acceso uniforme y bloqueo de acceso público."
+  }
+
+  assert {
+    condition     = google_storage_bucket.state.labels["managed_by"] == "terraform"
+    error_message = "El bucket debe llevar las etiquetas obligatorias."
+  }
+}
+
+run "estado_cifrado_con_cmek_rotando_cada_90_dias" {
+  command = plan
+
+  assert {
+    condition     = google_kms_crypto_key.state.rotation_period == "7776000s"
+    error_message = "La llave debe rotar cada 90 días (7776000 s)."
+  }
+
+  assert {
+    condition     = google_kms_key_ring.state.location == "us-central1"
+    error_message = "El keyring debe estar en la misma región que el bucket."
+  }
+
+  assert {
+    condition     = google_kms_crypto_key_iam_member.storage_agent.role == "roles/cloudkms.cryptoKeyEncrypterDecrypter"
+    error_message = "El service agent de Storage necesita cifrar y descifrar con la llave."
+  }
+
+}
+
+run "apis_declaradas_como_codigo" {
+  command = plan
+
+  assert {
+    condition     = alltrue([for api in ["compute.googleapis.com", "dns.googleapis.com", "servicenetworking.googleapis.com", "sts.googleapis.com", "cloudkms.googleapis.com"] : contains(keys(google_project_service.this), api)])
+    error_message = "Deben declararse las APIs de red, KMS y WIF."
+  }
+
+  assert {
+    condition     = alltrue([for s in google_project_service.this : s.disable_on_destroy == false])
+    error_message = "Destruir esta etapa no debe apagar APIs que usan otras etapas."
+  }
+}
+
+run "wif_solo_acepta_el_repositorio" {
+  command = plan
+
+  assert {
+    condition     = startswith(google_iam_workload_identity_pool_provider.github.attribute_condition, "assertion.repository == 'dannywu1101/RetoBanorteTerraform' && ")
+    error_message = "El proveedor WIF debe rechazar tokens de otros repositorios."
+  }
+
+  assert {
+    condition     = strcontains(google_iam_workload_identity_pool_provider.github.attribute_condition, "assertion.sub == 'repo:dannywu1101/RetoBanorteTerraform:ref:refs/heads/main'") && strcontains(google_iam_workload_identity_pool_provider.github.attribute_condition, "assertion.sub == 'repo:dannywu1101/RetoBanorteTerraform:pull_request'")
+    error_message = "El proveedor WIF solo debe aceptar pushes a main y pull requests."
+  }
+
+  assert {
+    condition     = google_iam_workload_identity_pool_provider.github.oidc[0].issuer_uri == "https://token.actions.githubusercontent.com"
+    error_message = "El emisor debe ser el OIDC de GitHub Actions."
+  }
+}
+
+run "apply_solo_desde_main_y_plan_desde_cualquier_rama" {
+  command = plan
+
+  assert {
+    condition     = endswith(google_service_account_iam_member.apply_wif.member, "/attribute.repository_ref/dannywu1101/RetoBanorteTerraform@refs/heads/main")
+    error_message = "La cuenta de apply solo debe poder usarse desde la rama main."
+  }
+
+  assert {
+    condition     = endswith(google_service_account_iam_member.plan_wif.member, "/attribute.repository/dannywu1101/RetoBanorteTerraform")
+    error_message = "La cuenta de plan la puede usar cualquier workflow del repositorio."
+  }
+
+  assert {
+    condition     = google_storage_bucket_iam_member.plan_state.role == "roles/storage.objectViewer"
+    error_message = "La cuenta de plan solo debe poder leer el estado."
+  }
+
+  assert {
+    condition     = google_storage_bucket_iam_member.apply_state.role == "roles/storage.objectAdmin"
+    error_message = "La cuenta de apply debe poder escribir el estado y el lock."
+  }
+}
+
+run "minimo_privilegio" {
+  command = plan
+
+  assert {
+    condition     = length(setintersection(toset(keys(google_project_iam_member.apply)), toset(["roles/owner", "roles/editor"]))) == 0
+    error_message = "La cuenta de apply no debe tener owner ni editor."
+  }
+
+  assert {
+    condition     = !contains(keys(google_project_iam_member.plan), "roles/viewer") && contains(keys(google_project_iam_member.plan), "roles/compute.viewer")
+    error_message = "La cuenta de plan debe usar roles de lectura específicos, no roles/viewer."
+  }
+
+  assert {
+    condition     = length(google_storage_bucket_iam_member.admins) == 0 && length(google_kms_crypto_key_iam_member.admins) == 0
+    error_message = "Sin grupos definidos no debe darse acceso administrativo a nadie."
+  }
+}
+
+run "auditoria_de_acceso_al_estado" {
+  command = plan
+
+  assert {
+    condition     = google_project_iam_audit_config.storage.service == "storage.googleapis.com"
+    error_message = "Debe auditarse el acceso a datos de Cloud Storage."
+  }
+
+  assert {
+    condition     = toset([for c in google_project_iam_audit_config.storage.audit_log_config : c.log_type]) == toset(["DATA_READ", "DATA_WRITE"])
+    error_message = "Deben registrarse lecturas y escrituras."
+  }
+}
+
+run "permisos_a_grupos" {
+  command = plan
+
+  variables {
+    state_admin_groups = ["gcp-red-admins@example.com"]
+    kms_admin_groups   = ["gcp-seguridad-admins@example.com"]
+  }
+
+  assert {
+    condition     = google_storage_bucket_iam_member.admins["gcp-red-admins@example.com"].member == "group:gcp-red-admins@example.com"
+    error_message = "Los permisos del bucket deben ir a grupos."
+  }
+
+  assert {
+    condition     = google_kms_crypto_key_iam_member.admins["gcp-seguridad-admins@example.com"].member == "group:gcp-seguridad-admins@example.com"
+    error_message = "Los permisos de la llave deben ir a grupos."
+  }
+}
+
+run "falla_con_editor_en_la_cuenta_de_apply" {
+  command = plan
+
+  variables {
+    apply_sa_roles = ["roles/editor"]
+  }
+
+  expect_failures = [var.apply_sa_roles]
+}
+
+run "falla_con_rotacion_mayor_a_90_dias" {
+  command = plan
+
+  variables {
+    key_rotation_period = "31536000s" # 365 días
+  }
+
+  expect_failures = [var.key_rotation_period]
+}
+
+run "falla_con_repositorio_mal_escrito" {
+  command = plan
+
+  variables {
+    github_repository = "RetoBanorteTerraform"
+  }
+
+  expect_failures = [var.github_repository]
+}
+
+run "falla_con_region_no_permitida" {
+  command = plan
+
+  variables {
+    region = "europe-west1"
+  }
+
+  expect_failures = [var.region]
+}
+
+run "falla_con_viewer_en_la_cuenta_de_plan" {
+  command = plan
+
+  variables {
+    plan_sa_roles = ["roles/viewer"]
+  }
+
+  expect_failures = [var.plan_sa_roles]
+}
