@@ -35,7 +35,8 @@ variable "vpn_tunnel_ranges" {
   default     = ["169.254.0.0/30", "169.254.1.0/30"]
 }
 
-# TODO(2-security): el secreto lo creará la etapa 2-security en Secret Manager.
+# El secreto lo crea 2-security (salida vpn_psk_secret_id); su valor lo carga una
+# persona (docs/runbooks/cargar-secreto-vpn.md).
 variable "vpn_shared_secret_id" {
   description = "ID del secreto en Secret Manager con la clave IKE de la VPN real (p. ej. projects/<p>/secrets/<s>). Obligatorio con onprem_vpn_peer_ips."
   type        = string

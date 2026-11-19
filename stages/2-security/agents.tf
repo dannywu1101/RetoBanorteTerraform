@@ -1,0 +1,37 @@
+# Service agents: cuentas que Google usa para que cada servicio cifre y
+# descifre los datos con NUESTRA llave. Sus emails siguen un formato fijo con
+# el número de proyecto, así que se conocen desde el plan.
+
+# Cloud SQL y Secret Manager no crean su agente hasta que se usa el servicio;
+# estos recursos lo crean ya, para poder darle permiso sobre la llave.
+resource "google_project_service_identity" "cloud_sql" {
+  provider = google-beta
+
+  project = var.project_id
+  service = "sqladmin.googleapis.com"
+
+  depends_on = [google_project_service.this]
+}
+
+resource "google_project_service_identity" "secret_manager" {
+  provider = google-beta
+
+  project = var.project_id
+  service = "secretmanager.googleapis.com"
+}
+
+data "google_storage_project_service_account" "this" {
+  project = var.project_id
+}
+
+locals {
+  project_number = data.google_project.this.number
+
+  agents = {
+    cloud_sql      = "serviceAccount:service-${local.project_number}@gcp-sa-cloud-sql.iam.gserviceaccount.com"
+    secret_manager = "serviceAccount:service-${local.project_number}@gcp-sa-secretmanager.iam.gserviceaccount.com"
+    storage        = "serviceAccount:${data.google_storage_project_service_account.this.email_address}"
+    gke            = "serviceAccount:service-${local.project_number}@container-engine-robot.iam.gserviceaccount.com"
+    compute        = "serviceAccount:service-${local.project_number}@compute-system.iam.gserviceaccount.com"
+  }
+}

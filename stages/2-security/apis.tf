@@ -1,0 +1,14 @@
+# 0-bootstrap ya habilita cloudkms, compute y secretmanager. Aquí se agregan
+# las APIs cuyos service agents necesitan permiso sobre las llaves.
+resource "google_project_service" "this" {
+  for_each = toset([
+    "container.googleapis.com", # GKE (sprint 6)
+    "sqladmin.googleapis.com",  # Cloud SQL (sprint 7)
+  ])
+
+  project = var.project_id
+  service = each.value
+
+  disable_on_destroy         = false
+  disable_dependent_services = false
+}

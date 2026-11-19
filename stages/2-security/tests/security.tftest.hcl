@@ -1,0 +1,100 @@
+# Pruebas de 2-security. Proveedores simulados: no tocan GCP.
+
+mock_provider "google" {}
+mock_provider "google-beta" {}
+
+override_data {
+  target = data.google_project.this
+  values = { number = "123456789012" }
+}
+
+override_data {
+  target = data.google_storage_project_service_account.this
+  values = { email_address = "service-123456789012@gs-project-accounts.iam.gserviceaccount.com" }
+}
+
+variables {
+  project_id  = "bnt-sandbox-test"
+  cost_center = "test"
+}
+
+run "un_keyring_por_entorno_y_region" {
+  command = plan
+
+  assert {
+    condition     = toset(keys(module.kms)) == toset(["dev-usc1", "qa-usc1", "prod-usc1", "prod-use4", "common-usc1", "common-use4"])
+    error_message = "Debe haber keyrings para dev, qa, prod (con DR en us-east4) y common."
+  }
+
+  assert {
+    condition     = alltrue([for k in ["dev-usc1", "qa-usc1", "prod-usc1", "prod-use4"] : toset(keys(module.kms[k].key_ids)) == toset(["sql", "gcs", "gke", "secrets"])])
+    error_message = "Cada entorno debe tener llaves para Cloud SQL, Storage, GKE y Secret Manager."
+  }
+
+  assert {
+    condition     = toset(keys(module.kms["common-usc1"].key_ids)) == toset(["secrets"]) && toset(keys(module.kms["common-use4"].key_ids)) == toset(["secrets"])
+    error_message = "common solo debe tener la llave del secreto de la VPN."
+  }
+
+  assert {
+    condition     = sum([for m in module.kms : length(m.key_ids)]) == 18
+    error_message = "Se esperan 18 llaves en total."
+  }
+}
+
+run "prod_tiene_llaves_en_la_region_de_dr" {
+  command = plan
+
+  assert {
+    condition     = local.keyrings["prod-use4"].location == "us-east4"
+    error_message = "La réplica de DR de prod necesita llaves en us-east4."
+  }
+}
+
+run "agentes_de_google_correctos" {
+  command = plan
+
+  assert {
+    condition     = local.agents.cloud_sql == "serviceAccount:service-123456789012@gcp-sa-cloud-sql.iam.gserviceaccount.com"
+    error_message = "El agente de Cloud SQL no tiene el formato esperado."
+  }
+
+  assert {
+    condition     = local.agents.gke == "serviceAccount:service-123456789012@container-engine-robot.iam.gserviceaccount.com"
+    error_message = "El agente de GKE no tiene el formato esperado."
+  }
+
+  assert {
+    condition     = local.agents.compute == "serviceAccount:service-123456789012@compute-system.iam.gserviceaccount.com"
+    error_message = "Los discos de GKE se cifran con el agente de Compute Engine."
+  }
+
+  assert {
+    condition     = local.data_keys.gke == { gke = local.agents.gke, compute = local.agents.compute }
+    error_message = "La llave de GKE debe darse al agente de GKE y al de Compute."
+  }
+}
+
+run "secreto_de_la_vpn_cifrado_y_replicado" {
+  command = plan
+
+  assert {
+    condition     = google_secret_manager_secret.vpn_psk.secret_id == "bnt-common-vpn-psk"
+    error_message = "El secreto de la VPN debe llamarse bnt-common-vpn-psk."
+  }
+
+  assert {
+    condition     = toset([for r in google_secret_manager_secret.vpn_psk.replication[0].user_managed[0].replicas : r.location]) == toset(["us-central1", "us-east4"])
+    error_message = "El secreto solo debe replicarse en us-central1 y us-east4."
+  }
+
+  assert {
+    condition     = alltrue([for r in google_secret_manager_secret.vpn_psk.replication[0].user_managed[0].replicas : length(r.customer_managed_encryption) == 1])
+    error_message = "Cada réplica del secreto debe cifrarse con CMEK."
+  }
+
+  assert {
+    condition     = google_secret_manager_secret.vpn_psk.labels["managed_by"] == "terraform"
+    error_message = "El secreto debe llevar las etiquetas obligatorias."
+  }
+}
