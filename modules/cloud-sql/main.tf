@@ -101,6 +101,10 @@ resource "google_sql_database_instance" "primary" {
       value = "on"
     }
     database_flags {
+      name  = "log_duration"
+      value = "on"
+    }
+    database_flags {
       name  = "log_statement"
       value = "ddl"
     }
@@ -182,6 +186,10 @@ resource "google_sql_database_instance" "dr_replica" {
     }
     database_flags {
       name  = "log_hostname"
+      value = "on"
+    }
+    database_flags {
+      name  = "log_duration"
       value = "on"
     }
     database_flags {
