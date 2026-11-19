@@ -1,0 +1,5 @@
+# Copia este archivo como terraform.tfvars y llena los valores.
+# terraform.tfvars NO se versiona (ver .gitignore).
+
+state_bucket = "TODO-salida-state_bucket-de-0-bootstrap"
+cost_center  = "TODO-centro-de-costo" # TODO(equipo)

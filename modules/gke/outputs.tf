@@ -1,0 +1,24 @@
+output "cluster_name" {
+  description = "Nombre del clúster."
+  value       = google_container_cluster.this.name
+}
+
+output "cluster_id" {
+  description = "ID del clúster."
+  value       = google_container_cluster.this.id
+}
+
+output "workload_identity_pool" {
+  description = "Pool de Workload Identity del clúster (<proyecto>.svc.id.goog); lo usan las cuentas de las aplicaciones."
+  value       = "${var.project_id}.svc.id.goog"
+
+  # El pool lo crea GKE junto con el clúster. Sin esta dependencia, quien use
+  # esta salida (p. ej. un permiso workloadIdentityUser) se crearía en paralelo
+  # con el clúster y fallaría con "Identity Pool does not exist".
+  depends_on = [google_container_cluster.this]
+}
+
+output "node_service_account" {
+  description = "Cuenta de servicio de los nodos."
+  value       = google_service_account.nodes.email
+}
