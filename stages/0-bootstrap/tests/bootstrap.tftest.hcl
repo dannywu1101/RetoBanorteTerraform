@@ -83,12 +83,12 @@ run "wif_solo_acepta_el_repositorio" {
   command = plan
 
   assert {
-    condition     = startswith(google_iam_workload_identity_pool_provider.github.attribute_condition, "assertion.repository == 'dannywu1101/RetoBanorteTerraform' && ")
-    error_message = "El proveedor WIF debe rechazar tokens de otros repositorios."
+    condition     = startswith(google_iam_workload_identity_pool_provider.github.attribute_condition, "assertion.repository_id == '1451926069' && assertion.repository_owner_id == '163672449' && ")
+    error_message = "El proveedor WIF debe rechazar tokens de otros repositorios (por ID)."
   }
 
   assert {
-    condition     = strcontains(google_iam_workload_identity_pool_provider.github.attribute_condition, "assertion.sub == 'repo:dannywu1101/RetoBanorteTerraform:ref:refs/heads/main'") && strcontains(google_iam_workload_identity_pool_provider.github.attribute_condition, "assertion.sub == 'repo:dannywu1101/RetoBanorteTerraform:pull_request'")
+    condition     = strcontains(google_iam_workload_identity_pool_provider.github.attribute_condition, "assertion.sub == 'repo:dannywu1101@163672449/RetoBanorteTerraform@1451926069:ref:refs/heads/main'") && strcontains(google_iam_workload_identity_pool_provider.github.attribute_condition, "assertion.sub == 'repo:dannywu1101@163672449/RetoBanorteTerraform@1451926069:pull_request'")
     error_message = "El proveedor WIF solo debe aceptar pushes a main y pull requests."
   }
 
@@ -237,4 +237,13 @@ run "falla_sin_usuarios_para_apply" {
   }
 
   expect_failures = [var.apply_actors]
+}
+
+run "rol_propio_de_plan_solo_lectura" {
+  command = plan
+
+  assert {
+    condition     = alltrue([for p in google_project_iam_custom_role.plan_extra_reader.permissions : can(regex("\\.(get|list|getConsumerConfig|getVpcServiceControls|listPeeredDnsDomains)$", p))])
+    error_message = "El rol propio de la cuenta de plan solo debe tener permisos de lectura."
+  }
 }

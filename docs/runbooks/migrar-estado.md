@@ -185,9 +185,11 @@ gh workflow run drift.yml
 gh run watch
 ```
 
-Si falla con un error de permisos, es probable que a la cuenta de plan le
-falte un rol de lectura (ADR 0006). Copia el error y agrégalo a
-`plan_sa_roles` en 0-bootstrap.
+Si falla con `rejected by the attribute condition`, revisa que
+`github_repository_id` y `github_repository_owner_id` de 0-bootstrap coincidan
+con `gh api repos/<dueño>/<repo> -q '.owner.id, .id'`. Si falla con un error
+de permisos (403), a la cuenta de plan le falta un permiso de lectura: agrégalo
+a `plan_sa_roles` o al rol propio `bntTerraformPlanReader` (ADR 0006).
 
 Para apagar el pipeline en cualquier momento:
 

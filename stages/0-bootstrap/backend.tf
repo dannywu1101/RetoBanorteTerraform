@@ -1,6 +1,9 @@
-# Paso 1: el primer apply corre con estado local, porque el bucket todavía no
-# existe. Paso 2: se migra este mismo estado al bucket que acaba de crearse
-# (ver docs/runbooks/migrar-estado.md).
+# Estado de 0-bootstrap en el bucket que esta misma etapa creó. El primer
+# apply corrió con estado local y después se migró aquí
+# (docs/runbooks/migrar-estado.md). El nombre del bucket no es secreto.
 terraform {
-  backend "local" {}
+  backend "gcs" {
+    bucket = "bnt-common-tfstate-931294596609"
+    prefix = "0-bootstrap"
+  }
 }
