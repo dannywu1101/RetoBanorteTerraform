@@ -16,6 +16,7 @@ env:
   TF_IN_AUTOMATION: "true"
   TF_INPUT: "false"
   TF_VAR_hub_project_id: ${{ vars.GCP_PROJECT_ID }}
+  TF_VAR_project_id: ${{ vars.GCP_PROJECT_ID }}
   TF_VAR_cost_center: ${{ vars.COST_CENTER }}
   TF_VAR_state_bucket: ${{ vars.TF_STATE_BUCKET }}
 
@@ -34,13 +35,12 @@ jobs:
         root: ${{ fromJSON(vars.TF_ROOTS || '["shared","dev"]') }}
     env:
       ROOT: ${{ matrix.root }}
-      ROOT_DIR: stages/3-networks/envs/${{ matrix.root }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - uses: ./.github/actions/terraform-init
         with:
-          root: ${{ env.ROOT_DIR }}
+          root: ${{ matrix.root }}
           service_account: ${{ vars.GCP_PLAN_SA }}
           workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
           state_bucket: ${{ vars.TF_STATE_BUCKET }}

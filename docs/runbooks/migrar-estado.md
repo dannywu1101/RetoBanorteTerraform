@@ -165,7 +165,7 @@ Qué entornos maneja el pipeline. Empieza solo con los que ya existen; agregar
 `qa` o `prod` hace que el siguiente merge los **cree** (y cuestan dinero):
 
 ```bash
-gh variable set TF_ROOTS --body '["shared","dev"]'
+gh variable set TF_ROOTS --body '["security","shared","dev","workloads-dev"]'
 ```
 
 ## 9. Encender el pipeline

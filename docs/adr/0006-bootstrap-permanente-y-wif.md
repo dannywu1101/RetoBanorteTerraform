@@ -37,6 +37,13 @@ Detalles de seguridad:
 - La cuenta de plan solo lee el estado; el workflow de PR corre `terraform plan -lock=false`.
 - Los permisos humanos van a grupos (`state_admin_groups`, `kms_admin_groups`), vacíos hasta que existan los grupos `gcp-*`.
 
+## Roles para 2-security y 5-workloads (2026-11-19)
+
+Para que el pipeline aplique todas las etapas, la cuenta de apply recibió roles de KMS, Secret Manager, Service Usage, GKE, Cloud SQL, Storage y cuentas de servicio, y la de plan los equivalentes de lectura.
+
+- `roles/resourcemanager.projectIamAdmin` va **con condición de IAM** (`modifiedGrantsByRole`): solo puede otorgar o quitar los 7 roles que usa 5-workloads; nunca owner, editor ni roles de IAM.
+- `iam.serviceAccountAdmin` e `iam.serviceAccountUser` a nivel proyecto son necesarios para crear las cuentas de la app y de los nodos y que GKE actúe como ellas. checkov los marca (`CKV_GCP_41`, `CKV_GCP_49`); se suprimen con este motivo. **Riesgo aceptado:** la cuenta de apply podría actuar como cualquier cuenta del proyecto; lo mitiga que solo la usan los miembros del equipo desde `main`.
+
 ## Esta etapa no se destruye
 
 - Las llaves KMS **no se pueden borrar** en GCP: `destroy` solo las desactiva y un nuevo `apply` falla porque el nombre ya existe.

@@ -123,6 +123,16 @@ variable "apply_sa_roles" {
     "roles/dns.admin",                       # zonas y políticas DNS
     "roles/servicenetworking.networksAdmin", # Private Service Access
     "roles/secretmanager.secretAccessor",    # leer la clave de la VPN real
+    # 2-security
+    "roles/cloudkms.admin",                 # keyrings, llaves y sus permisos
+    "roles/secretmanager.admin",            # crear el secreto de la VPN (no su valor)
+    "roles/serviceusage.serviceUsageAdmin", # habilitar APIs y crear service agents
+    # 5-workloads
+    "roles/container.admin",         # clústeres GKE
+    "roles/cloudsql.admin",          # instancias, bases y usuarios IAM
+    "roles/storage.admin",           # buckets de datos
+    "roles/iam.serviceAccountAdmin", # cuentas de la app y de los nodos
+    "roles/iam.serviceAccountUser",  # GKE actúa como la cuenta de los nodos
   ]
 
   validation {
@@ -140,6 +150,11 @@ variable "plan_sa_roles" {
     "roles/compute.viewer",       # redes, firewall, VPN, Cloud Armor
     "roles/dns.reader",           # zonas y políticas DNS
     "roles/secretmanager.viewer", # metadatos de secretos (no su valor)
+    "roles/cloudkms.viewer",      # 2-security: keyrings y llaves
+    "roles/serviceusage.serviceUsageViewer",
+    "roles/container.viewer",     # 5-workloads: GKE
+    "roles/cloudsql.viewer",      # 5-workloads: Cloud SQL
+    "roles/iam.securityReviewer", # leer políticas IAM (llaves, cuentas, proyecto)
   ]
 
   validation {
