@@ -32,13 +32,13 @@ run "un_keyring_por_entorno_y_region" {
   }
 
   assert {
-    condition     = toset(keys(module.kms["common-usc1"].key_ids)) == toset(["secrets"]) && toset(keys(module.kms["common-use4"].key_ids)) == toset(["secrets"])
-    error_message = "common solo debe tener la llave del secreto de la VPN."
+    condition     = toset(keys(module.kms["common-usc1"].key_ids)) == toset(["secrets", "gcs"]) && toset(keys(module.kms["common-use4"].key_ids)) == toset(["secrets"])
+    error_message = "common debe tener la llave del secreto de la VPN (y en usc1 la del bucket de logs)."
   }
 
   assert {
-    condition     = sum([for m in module.kms : length(m.key_ids)]) == 18
-    error_message = "Se esperan 18 llaves en total."
+    condition     = sum([for m in module.kms : length(m.key_ids)]) == 19
+    error_message = "Se esperan 19 llaves en total."
   }
 }
 

@@ -38,11 +38,12 @@ locals {
   # llave del secreto de la VPN (que pertenece al hub), en las dos regiones
   # donde se replica el secreto.
   keyrings = {
-    dev-usc1    = { env = "dev", alias = "usc1", location = "us-central1", keys = local.data_keys }
-    qa-usc1     = { env = "qa", alias = "usc1", location = "us-central1", keys = local.data_keys }
-    prod-usc1   = { env = "prod", alias = "usc1", location = "us-central1", keys = local.data_keys }
-    prod-use4   = { env = "prod", alias = "use4", location = "us-east4", keys = local.data_keys }
-    common-usc1 = { env = "common", alias = "usc1", location = "us-central1", keys = { secrets = local.data_keys.secrets } }
+    dev-usc1  = { env = "dev", alias = "usc1", location = "us-central1", keys = local.data_keys }
+    qa-usc1   = { env = "qa", alias = "usc1", location = "us-central1", keys = local.data_keys }
+    prod-usc1 = { env = "prod", alias = "usc1", location = "us-central1", keys = local.data_keys }
+    prod-use4 = { env = "prod", alias = "use4", location = "us-east4", keys = local.data_keys }
+    # common-usc1 también cifra el bucket de logs centralizado (6-observability).
+    common-usc1 = { env = "common", alias = "usc1", location = "us-central1", keys = { secrets = local.data_keys.secrets, gcs = local.data_keys.gcs } }
     common-use4 = { env = "common", alias = "use4", location = "us-east4", keys = { secrets = local.data_keys.secrets } }
   }
 }

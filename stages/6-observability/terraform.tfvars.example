@@ -1,0 +1,4 @@
+project_id   = "TODO-id-del-proyecto"
+state_bucket = "TODO-salida-state_bucket-de-0-bootstrap"
+cost_center  = "TODO-centro-de-costo"
+# notification_email = "TODO-correo-del-equipo"  # TODO(equipo)
