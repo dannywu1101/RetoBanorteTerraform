@@ -30,6 +30,12 @@ resource "google_project_iam_member" "plan" {
 }
 
 resource "google_project_iam_member" "apply" {
+  # 5-workloads crea las cuentas de la app y de los nodos y GKE debe actuar como
+  # la de los nodos: sin estos roles el pipeline no puede desplegar cómputo.
+  # Riesgo aceptado (ADR 0006): la cuenta de apply solo la usan los miembros del
+  # equipo desde main y sus otros permisos de IAM están limitados por condición.
+  #checkov:skip=CKV_GCP_41:El pipeline crea y usa las cuentas de la app y de los nodos; mitigado en ADR 0006
+  #checkov:skip=CKV_GCP_49:El pipeline crea y usa las cuentas de la app y de los nodos; mitigado en ADR 0006
   for_each = toset(var.apply_sa_roles)
 
   project = var.project_id
@@ -66,6 +72,9 @@ resource "google_project_iam_custom_role" "plan_extra_reader" {
     "servicenetworking.services.getConsumerConfig",
     "servicenetworking.services.getVpcServiceControls",
     "servicenetworking.services.listPeeredDnsDomains",
+    # Buckets de datos de 5-workloads (sin leer los objetos).
+    "storage.buckets.get",
+    "storage.buckets.getIamPolicy",
   ]
 }
 
@@ -73,4 +82,32 @@ resource "google_project_iam_member" "plan_extra_reader" {
   project = var.project_id
   role    = google_project_iam_custom_role.plan_extra_reader.id
   member  = "serviceAccount:${google_service_account.plan.email}"
+}
+
+# 5-workloads da roles de proyecto a la cuenta de los nodos y a la de la app.
+# Para eso la cuenta de apply necesita projectIamAdmin, que sin límite le
+# permitiría darse a sí misma owner. La condición de IAM limita los roles que
+# puede otorgar o quitar a exactamente esta lista.
+locals {
+  apply_grantable_roles = [
+    "roles/logging.logWriter",
+    "roles/monitoring.metricWriter",
+    "roles/monitoring.viewer",
+    "roles/stackdriver.resourceMetadata.writer",
+    "roles/artifactregistry.reader",
+    "roles/cloudsql.client",
+    "roles/cloudsql.instanceUser",
+  ]
+}
+
+resource "google_project_iam_member" "apply_limited_iam_admin" {
+  project = var.project_id
+  role    = "roles/resourcemanager.projectIamAdmin"
+  member  = "serviceAccount:${google_service_account.apply.email}"
+
+  condition {
+    title       = "solo-roles-de-cargas"
+    description = "Solo puede otorgar o quitar los roles que usa 5-workloads; nunca owner, editor ni roles de IAM."
+    expression  = "api.getAttribute('iam.googleapis.com/modifiedGrantsByRole', []).hasOnly([${join(", ", [for r in local.apply_grantable_roles : "'${r}'"])}])"
+  }
 }

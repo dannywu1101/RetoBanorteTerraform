@@ -243,7 +243,21 @@ run "rol_propio_de_plan_solo_lectura" {
   command = plan
 
   assert {
-    condition     = alltrue([for p in google_project_iam_custom_role.plan_extra_reader.permissions : can(regex("\\.(get|list|getConsumerConfig|getVpcServiceControls|listPeeredDnsDomains)$", p))])
+    condition     = alltrue([for p in google_project_iam_custom_role.plan_extra_reader.permissions : can(regex("\\.(get|list|getIamPolicy|getConsumerConfig|getVpcServiceControls|listPeeredDnsDomains)$", p))])
     error_message = "El rol propio de la cuenta de plan solo debe tener permisos de lectura."
+  }
+}
+
+run "admin_de_iam_limitado_a_roles_de_cargas" {
+  command = plan
+
+  assert {
+    condition     = google_project_iam_member.apply_limited_iam_admin.role == "roles/resourcemanager.projectIamAdmin"
+    error_message = "La cuenta de apply necesita projectIamAdmin para 5-workloads."
+  }
+
+  assert {
+    condition     = strcontains(google_project_iam_member.apply_limited_iam_admin.condition[0].expression, "modifiedGrantsByRole") && !strcontains(google_project_iam_member.apply_limited_iam_admin.condition[0].expression, "roles/owner")
+    error_message = "projectIamAdmin debe estar limitado por condición y nunca permitir otorgar owner."
   }
 }

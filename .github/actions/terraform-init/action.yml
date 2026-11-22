@@ -6,7 +6,7 @@ description: Autentica en GCP con Workload Identity e inicializa una raíz de Te
 
 inputs:
   root:
-    description: Carpeta de la raíz, p. ej. stages/3-networks/envs/dev
+    description: "Nombre de la raíz: security, shared, dev, qa, prod, workloads-dev o workloads-prod"
     required: true
   service_account:
     description: Cuenta de servicio a usar (plan o apply)
@@ -38,9 +38,23 @@ runs:
         # (drift usa -detailed-exitcode: 0, 1 o 2).
         terraform_wrapper: false
 
-    - name: terraform init
+    # Traduce el nombre de la raíz a su carpeta y la deja en ROOT_DIR para los
+    # pasos siguientes del job.
+    - name: Carpeta de la raíz
       shell: bash
       env:
         ROOT: ${{ inputs.root }}
+      run: |
+        case "$ROOT" in
+          security)    dir=stages/2-security ;;
+          workloads-*) dir="stages/5-workloads/envs/${ROOT#workloads-}" ;;
+          shared|dev|qa|prod) dir="stages/3-networks/envs/$ROOT" ;;
+          *) echo "Raíz desconocida: $ROOT" >&2; exit 1 ;;
+        esac
+        echo "ROOT_DIR=$dir" >> "$GITHUB_ENV"
+
+    - name: terraform init
+      shell: bash
+      env:
         BUCKET: ${{ inputs.state_bucket }}
-      run: terraform -chdir="$ROOT" init -input=false -backend-config="bucket=$BUCKET"
+      run: terraform -chdir="$ROOT_DIR" init -input=false -backend-config="bucket=$BUCKET"

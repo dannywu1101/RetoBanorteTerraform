@@ -1,0 +1,90 @@
+# Pruebas de 5-workloads/dev. Los estados de 3-networks y 2-security se simulan
+# con override_data: no hace falta GCP ni credenciales.
+
+mock_provider "google" {}
+
+override_data {
+  target = data.terraform_remote_state.network
+  values = {
+    outputs = {
+      project_id             = "bnt-sandbox-test"
+      network_id             = "projects/bnt-sandbox-test/global/networks/bnt-dev-net-spoke-vpc"
+      network_self_link      = "https://www.googleapis.com/compute/v1/projects/bnt-sandbox-test/global/networks/bnt-dev-net-spoke-vpc"
+      psa_connection_peering = "servicenetworking-googleapis-com"
+      subnets = {
+        usc1 = {
+          self_link             = "https://www.googleapis.com/compute/v1/projects/bnt-sandbox-test/regions/us-central1/subnetworks/bnt-dev-net-spoke-usc1-snet"
+          secondary_range_names = ["gke-pods", "gke-services"]
+        }
+      }
+    }
+  }
+}
+
+override_data {
+  target = data.terraform_remote_state.security
+  values = {
+    outputs = {
+      kms_keys = {
+        dev-usc1 = {
+          sql     = "projects/bnt-sandbox-test/locations/us-central1/keyRings/bnt-dev-sec-usc1-kr/cryptoKeys/sql"
+          gcs     = "projects/bnt-sandbox-test/locations/us-central1/keyRings/bnt-dev-sec-usc1-kr/cryptoKeys/gcs"
+          gke     = "projects/bnt-sandbox-test/locations/us-central1/keyRings/bnt-dev-sec-usc1-kr/cryptoKeys/gke"
+          secrets = "projects/bnt-sandbox-test/locations/us-central1/keyRings/bnt-dev-sec-usc1-kr/cryptoKeys/secrets"
+        }
+      }
+    }
+  }
+}
+
+override_data {
+  target = data.google_project.this
+  values = { number = "123456789012" }
+}
+
+variables {
+  state_bucket = "bnt-common-tfstate-test"
+  cost_center  = "test"
+}
+
+run "usa_las_llaves_de_dev" {
+  command = plan
+
+  assert {
+    condition     = local.keys["sql"] == "projects/bnt-sandbox-test/locations/us-central1/keyRings/bnt-dev-sec-usc1-kr/cryptoKeys/sql"
+    error_message = "dev debe usar las llaves de su keyring."
+  }
+
+  assert {
+    condition     = module.data.name == "bnt-dev-app-data-123456789012"
+    error_message = "El bucket de datos debe seguir la convención de nombres."
+  }
+}
+
+run "dev_barato_y_borrable" {
+  command = plan
+
+  assert {
+    condition     = var.sql_tier == "db-f1-micro" && var.deletion_protection == false
+    error_message = "dev debe usar la máquina más chica y poder borrarse."
+  }
+}
+
+run "cuenta_de_la_aplicacion" {
+  command = plan
+
+  assert {
+    condition     = google_service_account.app.account_id == "bnt-dev-app"
+    error_message = "La aplicación debe tener su propia cuenta."
+  }
+
+  assert {
+    condition     = toset(keys(google_project_iam_member.app)) == toset(["roles/cloudsql.client", "roles/cloudsql.instanceUser"])
+    error_message = "La cuenta de la app solo debe poder conectarse a Cloud SQL."
+  }
+
+  assert {
+    condition     = google_service_account_iam_member.app_workload_identity.member == "serviceAccount:bnt-sandbox-test.svc.id.goog[app/app]"
+    error_message = "La cuenta de Kubernetes app/app debe poder actuar como la cuenta de la app."
+  }
+}

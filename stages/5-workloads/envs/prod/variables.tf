@@ -1,0 +1,44 @@
+variable "state_bucket" {
+  description = "Bucket de estado (salida state_bucket de 0-bootstrap); de ahí se leen 3-networks y 2-security."
+  type        = string
+
+  validation {
+    condition     = can(regex("^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$", var.state_bucket))
+    error_message = "state_bucket debe ser un nombre de bucket válido."
+  }
+}
+
+variable "sql_tier" {
+  description = "Tamaño de Cloud SQL de prod: máquina dedicada (2 vCPU, 7.5 GB), necesaria para alta disponibilidad."
+  type        = string
+  default     = "db-custom-2-7680"
+}
+
+variable "deletion_protection" {
+  description = "Protección contra borrado del clúster y de la base. true en prod; para destruir prod en el sandbox hay que pasarla a false a propósito."
+  type        = bool
+  default     = true
+}
+
+variable "app" {
+  description = "Etiqueta app."
+  type        = string
+  default     = "workloads"
+}
+
+variable "owner" {
+  description = "Etiqueta owner."
+  type        = string
+  default     = "gcp-desarrolladores"
+}
+
+# TODO(equipo): centro de costo real; no se asume un valor.
+variable "cost_center" {
+  description = "Etiqueta cost_center."
+  type        = string
+
+  validation {
+    condition     = can(regex("^[a-z0-9_-]{1,63}$", var.cost_center))
+    error_message = "cost_center debe usar solo minúsculas, dígitos, guiones o guion bajo."
+  }
+}
