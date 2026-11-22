@@ -1,5 +1,7 @@
 # Runbook — conmutación a us-east4 (DR)
 
+> Último simulacro: [22 de noviembre de 2026](simulacro-dr-2026-11-22.md) — RPO 4.5 s, promoción en 36 s.
+
 **Cuándo:** us-central1 no está disponible, o en el simulacro de DR al cierre de cada sprint.
 **Quién:** `gcp-red-admins` + `gcp-seguridad-admins`.
 **Metas:** RPO ≤ 15 min, RTO ≤ 4 h.
