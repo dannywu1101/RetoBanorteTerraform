@@ -23,6 +23,7 @@ modules/                  módulos reutilizables (sin estado propio)
 stages/0-bootstrap/       estado remoto, cuentas del pipeline, Workload Identity
 stages/2-security/        llaves KMS por entorno y secreto de la VPN
 stages/5-workloads/envs/  GKE, Cloud SQL y bucket de datos por entorno (dev, prod)
+stages/6-observability/   logs centralizados, alertas y tablero
 stages/3-networks/envs/   raíces desplegables; se aplican en este orden:
   shared/ (hub)  ->  dev/  qa/  prod/
 docs/red/                 plan de IPs, diagrama y avance

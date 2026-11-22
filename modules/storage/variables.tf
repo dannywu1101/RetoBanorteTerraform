@@ -50,6 +50,17 @@ variable "noncurrent_versions" {
   }
 }
 
+variable "retention_days" {
+  description = "Días que se conservan los objetos antes de borrarse (p. ej. 30 para logs). null = sin límite."
+  type        = number
+  default     = null
+
+  validation {
+    condition     = var.retention_days == null || try(var.retention_days >= 1, false)
+    error_message = "retention_days debe ser al menos 1."
+  }
+}
+
 variable "force_destroy" {
   description = "Permite borrar el bucket aunque tenga objetos. Solo para dev en sandbox; nunca en prod."
   type        = bool

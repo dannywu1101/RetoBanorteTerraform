@@ -28,6 +28,18 @@ resource "google_storage_bucket" "this" {
     }
   }
 
+  dynamic "lifecycle_rule" {
+    for_each = var.retention_days == null ? [] : [var.retention_days]
+    content {
+      condition {
+        age = lifecycle_rule.value
+      }
+      action {
+        type = "Delete"
+      }
+    }
+  }
+
   encryption {
     default_kms_key_name = var.kms_key
   }

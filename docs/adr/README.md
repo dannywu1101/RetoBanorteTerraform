@@ -15,5 +15,6 @@ escribe uno nuevo que lo reemplaza.
 | [0007](0007-pipeline-sin-github-pro.md) | Pipeline de CI/CD sin GitHub Pro: aprobación con acción, restricción por usuario y alertas | Aceptada (temporal) |
 | [0008](0008-llaves-y-secretos.md) | Llaves propias (CMEK) por entorno y servicio, y secreto de la VPN | Aceptada; VPC-SC bloqueado por falta de organización |
 | [0009](0009-computo-y-datos.md) | Cómputo y datos: GKE Autopilot privado y Cloud SQL con HA y réplica en us-east4 | Aceptada; solo dev desplegado |
+| [0010](0010-observabilidad.md) | Observabilidad: logs centralizados con CMEK, 4 alertas y tablero | Aceptada; aplicada en sandbox |
 
 Formato: contexto → decisión → alternativas → consecuencias.
