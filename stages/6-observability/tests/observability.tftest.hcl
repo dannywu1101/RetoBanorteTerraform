@@ -12,10 +12,13 @@ override_data {
   values = { number = "123456789012" }
 }
 
+# notification_email = null explícito: así la prueba no depende de un
+# terraform.tfvars local (terraform test también lo carga).
 variables {
-  project_id   = "bnt-sandbox-test"
-  state_bucket = "bnt-common-tfstate-test"
-  cost_center  = "test"
+  project_id         = "bnt-sandbox-test"
+  state_bucket       = "bnt-common-tfstate-test"
+  cost_center        = "test"
+  notification_email = null
 }
 
 run "logs_centralizados_cifrados" {
