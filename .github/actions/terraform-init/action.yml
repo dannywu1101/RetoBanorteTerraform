@@ -6,7 +6,7 @@ description: Autentica en GCP con Workload Identity e inicializa una raíz de Te
 
 inputs:
   root:
-    description: "Nombre de la raíz: security, shared, dev, qa, prod, workloads-dev o workloads-prod"
+    description: "Nombre de la raíz: security, observability, shared, dev, qa, prod, workloads-dev o workloads-prod"
     required: true
   service_account:
     description: Cuenta de servicio a usar (plan o apply)
@@ -47,6 +47,7 @@ runs:
       run: |
         case "$ROOT" in
           security)    dir=stages/2-security ;;
+          observability) dir=stages/6-observability ;;
           workloads-*) dir="stages/5-workloads/envs/${ROOT#workloads-}" ;;
           shared|dev|qa|prod) dir="stages/3-networks/envs/$ROOT" ;;
           *) echo "Raíz desconocida: $ROOT" >&2; exit 1 ;;

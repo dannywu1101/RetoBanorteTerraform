@@ -133,6 +133,9 @@ variable "apply_sa_roles" {
     "roles/storage.admin",           # buckets de datos
     "roles/iam.serviceAccountAdmin", # cuentas de la app y de los nodos
     "roles/iam.serviceAccountUser",  # GKE actúa como la cuenta de los nodos
+    # 6-observability
+    "roles/logging.configWriter", # sinks de logs
+    "roles/monitoring.editor",    # alertas, canales y tableros
   ]
 
   validation {
@@ -155,6 +158,8 @@ variable "plan_sa_roles" {
     "roles/container.viewer",     # 5-workloads: GKE
     "roles/cloudsql.viewer",      # 5-workloads: Cloud SQL
     "roles/iam.securityReviewer", # leer políticas IAM (llaves, cuentas, proyecto)
+    "roles/logging.viewer",       # 6-observability: sinks
+    "roles/monitoring.viewer",    # 6-observability: alertas y tableros
   ]
 
   validation {
