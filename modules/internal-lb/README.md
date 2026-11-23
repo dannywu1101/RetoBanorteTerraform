@@ -58,9 +58,13 @@ No modules.
 
 | Name | Description |
 | ---- | ----------- |
+| <a name="output_backend_groups"></a> [backend\_groups](#output\_backend\_groups) | NEG que reciben el tráfico del servicio de backend. |
 | <a name="output_backend_service_id"></a> [backend\_service\_id](#output\_backend\_service\_id) | ID del servicio de backend. |
 | <a name="output_forwarding_rule_ids"></a> [forwarding\_rule\_ids](#output\_forwarding\_rule\_ids) | IDs de las reglas de reenvío por listener (http, https). |
 | <a name="output_health_check_id"></a> [health\_check\_id](#output\_health\_check\_id) | ID del health check, o null con NEG serverless. |
 | <a name="output_ip_address"></a> [ip\_address](#output\_ip\_address) | IP privada del balanceador. |
+| <a name="output_network"></a> [network](#output\_network) | VPC de las reglas de reenvío del balanceador. |
+| <a name="output_proxy_only_subnet_id"></a> [proxy\_only\_subnet\_id](#output\_proxy\_only\_subnet\_id) | ID de la subred proxy-only a la que se encadena el despliegue. |
+| <a name="output_subnetwork"></a> [subnetwork](#output\_subnetwork) | Subred de la que sale la IP del balanceador. |
 | <a name="output_url_map_id"></a> [url\_map\_id](#output\_url\_map\_id) | ID del mapa de URL. |
 <!-- END_TF_DOCS -->
