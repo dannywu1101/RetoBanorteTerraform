@@ -121,3 +121,22 @@ run "gitops_jala_el_paquete_aprobado" {
     error_message = "prod debe jalar el paquete prod del repositorio común, por digest."
   }
 }
+
+run "plano_de_control_cerrado_por_defecto" {
+  command = plan
+
+  assert {
+    condition     = length(var.master_authorized_cidrs) == 0
+    error_message = "Por defecto nadie desde internet puede usar kubectl contra prod."
+  }
+}
+
+run "falla_si_se_abre_un_rango" {
+  command = plan
+
+  variables {
+    master_authorized_cidrs = ["203.0.113.0/24"]
+  }
+
+  expect_failures = [var.master_authorized_cidrs]
+}

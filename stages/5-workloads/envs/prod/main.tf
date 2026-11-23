@@ -52,14 +52,15 @@ data "google_project" "this" {
 module "gke" {
   source = "../../../../modules/gke"
 
-  project_id          = local.project_id
-  env                 = local.env
-  region              = local.region
-  network_self_link   = local.network.network_self_link
-  subnet_self_link    = local.network.subnets["usc1"].self_link
-  secrets_kms_key     = local.keys["gke"]
-  deletion_protection = var.deletion_protection
-  labels              = local.labels
+  project_id              = local.project_id
+  env                     = local.env
+  region                  = local.region
+  network_self_link       = local.network.network_self_link
+  subnet_self_link        = local.network.subnets["usc1"].self_link
+  secrets_kms_key         = local.keys["gke"]
+  master_authorized_cidrs = var.master_authorized_cidrs
+  deletion_protection     = var.deletion_protection
+  labels                  = local.labels
 }
 
 # Identidad de la aplicación: los pods la obtienen con Workload Identity (sin
