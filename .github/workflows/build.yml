@@ -99,19 +99,33 @@ jobs:
             --attestor="$ATTESTOR" \
             --keyversion="$KEY_VERSION"
 
+      # La firma recién creada tarda unos segundos en aparecer en la consulta:
+      # se reintenta antes de darla por ausente.
       - name: Comprobar la firma
         env:
           IMAGE: ${{ steps.push.outputs.image }}
+          INTENTOS: "6"
+          ESPERA_SEGUNDOS: "5"
         run: |
           project="${ATTESTOR#projects/}"; project="${project%%/*}"
-          # La salida va a un archivo para que un error de gcloud (p. ej. de
-          # permisos) detenga el paso y no se confunda con "no hay firma".
-          gcloud container binauthz attestations list \
-            --project="$project" \
-            --artifact-url="$IMAGE" \
-            --attestor="$ATTESTOR" \
-            --format='value(name)' > "$RUNNER_TEMP/firmas.txt"
-          n=$(grep -c . "$RUNNER_TEMP/firmas.txt" || true)
+          n=0
+          for intento in $(seq 1 "$INTENTOS"); do
+            # La salida va a un archivo para que un error de gcloud (p. ej. de
+            # permisos) detenga el paso y no se confunda con "no hay firma".
+            # gcloud va como comando suelto, sin if, || ni tubería: así bash -e
+            # corta el paso al primer error, sin reintentar.
+            gcloud container binauthz attestations list \
+              --project="$project" \
+              --artifact-url="$IMAGE" \
+              --attestor="$ATTESTOR" \
+              --format='value(name)' > "$RUNNER_TEMP/firmas.txt"
+            n=$(grep -c . "$RUNNER_TEMP/firmas.txt" || true)
+            if [ "$n" -ge 1 ]; then break; fi
+            if [ "$intento" -lt "$INTENTOS" ]; then
+              echo "Intento $intento de $INTENTOS: la firma aún no aparece; se espera $ESPERA_SEGUNDOS s"
+              sleep "$ESPERA_SEGUNDOS"
+            fi
+          done
           if [ "$n" -lt 1 ]; then echo "::error::La imagen no tiene firma"; exit 1; fi
           echo "Firmas encontradas: $n"
 
