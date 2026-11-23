@@ -93,10 +93,11 @@ variable "redis_enabled" {
 }
 
 # Cloud Run. null = apagado. El digest sale del resumen del workflow Build.
+# Encendido para probarlo, con la imagen firmada por el Build del 23 nov.
 variable "run_image_digest" {
   description = "Digest (sha256:...) de la imagen demo firmada que corre en Cloud Run. null = no se crea el servicio."
   type        = string
-  default     = null
+  default     = "sha256:f9e35adb592d02bb824ea0fee565845fd56190455aa6c1591218b13073b9e093"
 
   validation {
     condition     = var.run_image_digest == null || can(regex("^sha256:[0-9a-f]{64}$", var.run_image_digest))
