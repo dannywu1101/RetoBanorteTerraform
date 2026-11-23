@@ -35,7 +35,7 @@ run "un_keyring_por_entorno_y_region" {
   }
 
   assert {
-    condition     = alltrue([for k in ["dev-usc1", "qa-usc1", "prod-usc1", "prod-use4"] : toset(keys(module.kms[k].key_ids)) == toset(["sql", "gcs", "gke", "secrets"])])
+    condition     = alltrue([for k in ["dev-usc1", "qa-usc1", "prod-usc1", "prod-use4"] : toset(keys(module.kms[k].key_ids)) == toset(["sql", "gcs", "gke", "secrets", "redis", "run"])])
     error_message = "Cada entorno debe tener llaves para Cloud SQL, Storage, GKE y Secret Manager."
   }
 
@@ -45,8 +45,8 @@ run "un_keyring_por_entorno_y_region" {
   }
 
   assert {
-    condition     = sum([for m in module.kms : length(m.key_ids)]) == 20
-    error_message = "Se esperan 20 llaves en total."
+    condition     = sum([for m in module.kms : length(m.key_ids)]) == 28
+    error_message = "Se esperan 28 llaves en total (6 por keyring de entorno, 3 en common-usc1 y 1 en common-use4)."
   }
 }
 
@@ -194,5 +194,24 @@ run "cuentas_por_defecto_deshabilitadas" {
   assert {
     condition     = google_project_default_service_accounts.this.restore_policy == "REVERT"
     error_message = "Quitar el recurso debe volver a habilitarlas, para poder deshacer el cambio."
+  }
+}
+
+run "llaves_y_apis_de_memorystore_y_cloud_run" {
+  command = plan
+
+  assert {
+    condition     = contains(keys(google_project_service.this), "redis.googleapis.com") && contains(keys(google_project_service.this), "run.googleapis.com")
+    error_message = "Deben habilitarse las APIs de Memorystore y Cloud Run."
+  }
+
+  assert {
+    condition     = alltrue([for k in ["dev-usc1", "qa-usc1", "prod-usc1", "prod-use4"] : contains(keys(module.kms[k].key_ids), "redis") && contains(keys(module.kms[k].key_ids), "run")])
+    error_message = "Cada keyring de entorno debe tener las llaves redis y run."
+  }
+
+  assert {
+    condition     = !contains(keys(module.kms["common-usc1"].key_ids), "redis") && !contains(keys(module.kms["common-use4"].key_ids), "run")
+    error_message = "Los keyrings common no llevan llaves de Memorystore ni de Cloud Run."
   }
 }
