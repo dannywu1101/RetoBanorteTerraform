@@ -24,13 +24,13 @@ Cuatro workflows en `.github/workflows/`:
 | Workflow | Cuándo | Qué hace | Cuenta de GCP |
 |---|---|---|---|
 | `ci.yml` | Cada pull request a `main` | `scripts/verificar.sh` y `terraform plan` de cada raíz, publicado como comentario | plan (solo lectura) |
-| `apply.yml` | Push a `main` o a mano | shared → dev → qa → plan de prod → **2 aprobaciones** → apply de prod | apply |
+| `apply.yml` | Push a `main` o a mano | shared → dev → qa → red de prod (plan → **2 aprobaciones** → apply) → cómputo y datos de prod (plan → **2 aprobaciones** → apply) | apply |
 | `drift.yml` | Diario 7:00 (CDMX) o a mano | `plan -detailed-exitcode`; abre un issue si hay drift | plan |
 | `push-directo.yml` | Push a `main` | Abre un issue si el commit no vino de un pull request | ninguna |
 
 Controles que reemplazan lo que GitHub no da gratis:
 
-1. **Aprobación de prod con la acción `trstringer/manual-approval`:** abre un issue y espera 2 comentarios "approve" de `PROD_APPROVERS`. Quien hizo el merge no cuenta como aprobador.
+1. **Aprobación de prod con la acción `trstringer/manual-approval`:** abre un issue y espera 2 comentarios "approve" de `PROD_APPROVERS`. Quien hizo el merge no cuenta como aprobador. Prod va en **dos etapas** (red, y luego cómputo y datos), cada una con su plan y sus 2 aprobaciones; una etapa sin cambios no pide aprobación (ver "Cambio del 23 de noviembre").
 2. **Restricción por usuario en GCP:** la cuenta de apply solo acepta tokens de `main` disparados por los usuarios de `apply_actors` (0-bootstrap). Un colaborador nuevo o un bot no puede aplicar aunque haga push.
 3. **Alerta de push directo:** detecta, no bloquea.
 4. **Interruptor `PIPELINE_ENABLED`:** nada toca GCP hasta que se migre el estado y se encienda a propósito.
@@ -55,6 +55,32 @@ se interpola directo en los comandos.
 Con la aprobación excluyendo a quien hizo el merge, si Danny hace el merge
 solo quedan `gmonmarr` y `mcardenas3` como aprobadores y **ambos** deben
 aprobar. Fernando no es colaborador del repo todavía.
+
+## Cambio del 23 de noviembre: prod en dos etapas
+
+Al medir el despliegue completo (`docs/runbooks/medicion-completa-2026-11-23.md`)
+se vio que el pipeline no podía levantar prod desde cero en una corrida: un
+solo job planeaba la red de prod y `workloads-prod` juntos, y el plan de
+`workloads-prod` necesita las salidas de una red que todavía no existía.
+
+Ahora hay dos etapas en la misma corrida:
+
+1. **Red de prod:** plan → 2 aprobaciones → apply.
+2. **Cómputo y datos de prod:** plan (ya con la red creada) → 2 aprobaciones → apply.
+
+Se conserva la garantía principal: lo que se aplica es exactamente el plan que
+vieron los aprobadores. Cada etapa usa `plan -detailed-exitcode`; si no hay
+cambios, no pide aprobación ni aplica. Un cambio normal toca una sola etapa y
+pide 2 aprobaciones, como antes; levantar prod desde cero pide 4.
+
+Si la aprobación de la red se niega o vence, la segunda etapa no corre.
+
+Alternativa descartada: una sola aprobación y planear `workloads-prod` después
+de aplicar la red. Es más cómodo, pero el cómputo y la base de prod se
+aplicarían sin que nadie viera su plan.
+
+**Estado:** validado con `actionlint`. La ruta completa (4 aprobaciones de dos
+personas distintas a quien lanza) no se ha ejecutado.
 
 ## Alternativas consideradas
 
