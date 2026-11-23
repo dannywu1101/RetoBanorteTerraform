@@ -56,4 +56,4 @@ admita y cambia la política de mantenimiento. **No está probado con GPU**
 | Deja al clúster sin margen de cuota | Con la VM quedan 2 vCPU y 20 GB de SSD libres: Autopilot no puede agregar otro nodo en dev mientras exista |
 | El modelo se baja de internet en cada VM nueva | Unos 2 GB desde el registro de Ollama. Para prod convendría guardarlo en un bucket propio con CMEK |
 | La imagen base sigue la familia `debian-12` | No está fijada a una versión exacta; se actualiza al recrear la VM |
-| Fuera del alcance de la Fase 3 | Es un extra. No sustituye a Memorystore, Filestore, ILB, MIG ni Cloud Run, que siguen sin construirse |
+| Fuera del alcance de la Fase 3 | Es un extra. No sustituye a Memorystore, Filestore, ILB, MIG ni Cloud Run. El alcance de esos cinco está en el ADR 0018 |
