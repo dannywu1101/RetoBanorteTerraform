@@ -182,3 +182,17 @@ run "api_de_asset_inventory_habilitada" {
     error_message = "Hace falta la API de Cloud Asset Inventory para verificar que no hay recursos creados a mano."
   }
 }
+
+run "cuentas_por_defecto_deshabilitadas" {
+  command = plan
+
+  assert {
+    condition     = google_project_default_service_accounts.this.action == "DISABLE"
+    error_message = "Las cuentas de servicio por defecto deben quedar deshabilitadas: nada debe usarlas."
+  }
+
+  assert {
+    condition     = google_project_default_service_accounts.this.restore_policy == "REVERT"
+    error_message = "Quitar el recurso debe volver a habilitarlas, para poder deshacer el cambio."
+  }
+}
