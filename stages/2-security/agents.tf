@@ -29,6 +29,24 @@ resource "google_project_service_identity" "artifact_registry" {
   depends_on = [google_project_service.this]
 }
 
+resource "google_project_service_identity" "redis" {
+  provider = google-beta
+
+  project = var.project_id
+  service = "redis.googleapis.com"
+
+  depends_on = [google_project_service.this]
+}
+
+resource "google_project_service_identity" "cloud_run" {
+  provider = google-beta
+
+  project = var.project_id
+  service = "run.googleapis.com"
+
+  depends_on = [google_project_service.this]
+}
+
 data "google_storage_project_service_account" "this" {
   project = var.project_id
 }
@@ -44,5 +62,7 @@ locals {
     compute        = "serviceAccount:service-${local.project_number}@compute-system.iam.gserviceaccount.com"
 
     artifact_registry = "serviceAccount:service-${local.project_number}@gcp-sa-artifactregistry.iam.gserviceaccount.com"
+    redis             = "serviceAccount:service-${local.project_number}@cloud-redis.iam.gserviceaccount.com"
+    cloud_run         = "serviceAccount:service-${local.project_number}@serverless-robot-prod.iam.gserviceaccount.com"
   }
 }

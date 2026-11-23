@@ -34,6 +34,8 @@ locals {
     gcs     = { storage = local.agents.storage }                         # Cloud Storage
     gke     = { gke = local.agents.gke, compute = local.agents.compute } # secretos de GKE y discos de los nodos
     secrets = { secret_manager = local.agents.secret_manager }           # Secret Manager
+    redis   = { redis = local.agents.redis }                             # Memorystore
+    run     = { cloud_run = local.agents.cloud_run }                     # imágenes de Cloud Run
   }
 
   # Un keyring por entorno y región. prod tiene uno en us-east4 porque la
@@ -67,5 +69,8 @@ module "kms" {
     # El agente de Artifact Registry no existe hasta crearlo; sin esto fallaría
     # el permiso sobre la llave ar.
     google_project_service_identity.artifact_registry,
+    # Igual para los agentes de Memorystore y Cloud Run.
+    google_project_service_identity.redis,
+    google_project_service_identity.cloud_run,
   ]
 }

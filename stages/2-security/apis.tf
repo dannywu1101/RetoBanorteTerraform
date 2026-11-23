@@ -14,6 +14,9 @@ resource "google_project_service" "this" {
     # Cloud Asset Inventory: comparar lo que existe en el proyecto contra el
     # estado de Terraform (objetivo 2: cero recursos creados a mano).
     "cloudasset.googleapis.com",
+    # Fase 3: Memorystore y Cloud Run (para que existan sus service agents).
+    "redis.googleapis.com",
+    "run.googleapis.com",
   ])
 
   project = var.project_id
