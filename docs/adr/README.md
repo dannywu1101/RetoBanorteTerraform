@@ -21,5 +21,6 @@ escribe uno nuevo que lo reemplaza.
 | [0013](0013-despliegue-por-endpoint-dns.md) | El pipeline despliega en dev por el endpoint DNS de GKE, autenticado con IAM | Aceptada para dev; prod abierto |
 | [0014](0014-gitops-para-prod.md) | GitOps para prod: el clúster jala un paquete de manifiestos fijado por digest (Config Sync) | Aceptada por el equipo; probada en un clúster real de prod (23 nov, con Terraform local); falta hacerlo por el pipeline; pendiente de Banorte |
 | [0015](0015-servidor-llm.md) | Servidor de modelos de lenguaje (LLM) privado en dev: VM con Ollama, sin IP pública y con CMEK | Aceptada para dev; probada en el sandbox el 23 nov y apagada después |
+| [0016](0016-borrar-la-red-default.md) | Borrar a mano la red `default` del proyecto: excepción documentada a "nada a mano" | Aceptada y ejecutada el 23 nov |
 
 Formato: contexto → decisión → alternativas → consecuencias.
