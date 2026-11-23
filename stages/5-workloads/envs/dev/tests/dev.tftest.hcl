@@ -13,6 +13,7 @@ override_data {
       psa_connection_peering = "servicenetworking-googleapis-com"
       subnets = {
         usc1 = {
+          id                    = "projects/bnt-sandbox-test/regions/us-central1/subnetworks/bnt-dev-net-spoke-usc1-snet"
           self_link             = "https://www.googleapis.com/compute/v1/projects/bnt-sandbox-test/regions/us-central1/subnetworks/bnt-dev-net-spoke-usc1-snet"
           secondary_range_names = ["gke-pods", "gke-services"]
         }

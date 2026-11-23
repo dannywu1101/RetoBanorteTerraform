@@ -5,13 +5,13 @@
 mock_provider "google" {}
 
 variables {
-  project_id        = "bnt-sandbox-test"
-  env               = "dev"
-  name              = "demo"
-  image             = "us-central1-docker.pkg.dev/bnt-sandbox-test/bnt-common-images/demo@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-  kms_key           = "projects/bnt-sandbox-test/locations/us-central1/keyRings/bnt-dev-sec-usc1-kr/cryptoKeys/run"
-  network_self_link = "projects/bnt-sandbox-test/global/networks/bnt-dev-vpc"
-  subnet_self_link  = "projects/bnt-sandbox-test/regions/us-central1/subnetworks/bnt-dev-usc1"
+  project_id = "bnt-sandbox-test"
+  env        = "dev"
+  name       = "demo"
+  image      = "us-central1-docker.pkg.dev/bnt-sandbox-test/bnt-common-images/demo@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  kms_key    = "projects/bnt-sandbox-test/locations/us-central1/keyRings/bnt-dev-sec-usc1-kr/cryptoKeys/run"
+  network_id = "projects/bnt-sandbox-test/global/networks/bnt-dev-vpc"
+  subnet_id  = "projects/bnt-sandbox-test/regions/us-central1/subnetworks/bnt-dev-usc1"
   labels = {
     env         = "dev"
     app         = "workloads"
@@ -72,7 +72,7 @@ run "sale_por_la_subred_del_entorno" {
   }
 
   assert {
-    condition     = google_cloud_run_v2_service.this.template[0].vpc_access[0].network_interfaces[0].subnetwork == var.subnet_self_link && google_cloud_run_v2_service.this.template[0].vpc_access[0].network_interfaces[0].network == var.network_self_link
+    condition     = google_cloud_run_v2_service.this.template[0].vpc_access[0].network_interfaces[0].subnetwork == var.subnet_id && google_cloud_run_v2_service.this.template[0].vpc_access[0].network_interfaces[0].network == var.network_id
     error_message = "Direct VPC egress debe usar la red y la subred del entorno."
   }
 }
@@ -329,4 +329,26 @@ run "falla_con_managed_by_distinto_de_terraform" {
   }
 
   expect_failures = [var.labels]
+}
+
+# Cloud Run rechaza los self-link (https://www.googleapis.com/...) con un 400
+# al aplicar (visto el 23 nov 2026). Deben fallar al planear.
+run "rechaza_la_red_como_self_link" {
+  command = plan
+
+  variables {
+    network_id = "https://www.googleapis.com/compute/v1/projects/bnt-sandbox-test/global/networks/bnt-dev-vpc"
+  }
+
+  expect_failures = [var.network_id]
+}
+
+run "rechaza_la_subred_como_self_link" {
+  command = plan
+
+  variables {
+    subnet_id = "https://www.googleapis.com/compute/v1/projects/bnt-sandbox-test/regions/us-central1/subnetworks/bnt-dev-usc1"
+  }
+
+  expect_failures = [var.subnet_id]
 }

@@ -14,14 +14,14 @@ module "run" {
   source = "../../../../modules/cloud-run"
   count  = var.run_image_digest == null ? 0 : 1
 
-  project_id        = local.project_id
-  env               = local.env
-  name              = "demo"
-  region            = local.region
-  image             = "${local.security.image_repository_url}/demo@${var.run_image_digest}"
-  kms_key           = local.keys["run"]
-  network_self_link = local.network.network_self_link
-  subnet_self_link  = local.network.subnets["usc1"].self_link
+  project_id = local.project_id
+  env        = local.env
+  name       = "demo"
+  region     = local.region
+  image      = "${local.security.image_repository_url}/demo@${var.run_image_digest}"
+  kms_key    = local.keys["run"]
+  network_id = local.network.network_id
+  subnet_id  = local.network.subnets["usc1"].id
 
   # El correo se arma con el account_id (no se lee el email del recurso) para
   # que se conozca al planear: el módulo lo usa como llave de un for_each.
