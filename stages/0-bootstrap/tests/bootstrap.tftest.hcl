@@ -341,3 +341,22 @@ run "pipeline_puede_crear_la_vm_del_servidor_llm" {
     error_message = "No se usa compute.admin: bastan los roles específicos de red, firewall y VM."
   }
 }
+
+run "pipeline_puede_administrar_memorystore_y_cloud_run" {
+  command = plan
+
+  assert {
+    condition     = contains(keys(google_project_iam_member.apply), "roles/redis.admin") && contains(keys(google_project_iam_member.apply), "roles/run.admin")
+    error_message = "La cuenta de apply necesita administrar Memorystore y Cloud Run."
+  }
+
+  assert {
+    condition     = contains(keys(google_project_iam_member.plan), "roles/redis.viewer") && contains(keys(google_project_iam_member.plan), "roles/run.viewer")
+    error_message = "La cuenta de plan necesita leer Memorystore y Cloud Run."
+  }
+
+  assert {
+    condition     = !contains(keys(google_project_iam_member.plan), "roles/redis.admin")
+    error_message = "La cuenta de plan no debe poder leer la contraseña de Redis (ADR 0017)."
+  }
+}
