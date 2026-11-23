@@ -111,6 +111,12 @@ Es retraso del índice de búsqueda de Asset Inventory, no recursos huérfanos. 
 - **No medido:** producción, los permisos por recurso y los objetos dentro del clúster.
 - **Para dar el objetivo por cumplido** falta repetir esto con prod desplegado, borrar la red `default` y cerrar las partes que no se pudieron comparar.
 
+## Actualización del mismo día
+
+Después de este inventario se borró la red `default` con sus 4 reglas de
+firewall (ADR 0016). De los 91 activos sin administrar queda 1: la cuenta de
+servicio por defecto de Compute Engine. El inventario no se volvió a correr.
+
 ## Cómo repetirlo
 
 ```bash
