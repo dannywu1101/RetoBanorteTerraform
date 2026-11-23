@@ -77,3 +77,14 @@ resource "google_service_account_iam_member" "apply_wif" {
   role               = "roles/iam.workloadIdentityUser"
   member             = "principalSet://iam.googleapis.com/${local.pool_path}/attribute.actor_ref/${each.value}@refs/heads/${var.apply_branch}"
 }
+
+# La cuenta de build tiene la misma restricción que la de apply: solo desde la
+# rama principal y solo si el workflow lo disparó alguien del equipo. Así nadie
+# puede firmar una imagen desde un pull request.
+resource "google_service_account_iam_member" "build_wif" {
+  for_each = toset(var.apply_actors)
+
+  service_account_id = google_service_account.build.name
+  role               = "roles/iam.workloadIdentityUser"
+  member             = "principalSet://iam.googleapis.com/${local.pool_path}/attribute.actor_ref/${each.value}@refs/heads/${var.apply_branch}"
+}

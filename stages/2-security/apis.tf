@@ -7,6 +7,7 @@ resource "google_project_service" "this" {
     # Binary Authorization: política y attestor, y las notas con las firmas.
     "binaryauthorization.googleapis.com",
     "containeranalysis.googleapis.com",
+    "artifactregistry.googleapis.com", # repositorio de imágenes
   ])
 
   project = var.project_id

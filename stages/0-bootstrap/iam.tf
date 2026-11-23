@@ -1,6 +1,7 @@
-# Dos identidades para el pipeline, sin llaves JSON (regla 2):
+# Tres identidades para el pipeline, sin llaves JSON (regla 2):
 #   - plan:  solo lectura; la usan los pull requests
 #   - apply: puede cambiar la infraestructura; solo desde la rama principal
+#   - build: construye, sube y firma imágenes; solo desde la rama principal
 # Se autentican con Workload Identity Federation (wif.tf).
 
 resource "google_service_account" "plan" {
@@ -19,6 +20,26 @@ resource "google_service_account" "apply" {
   description  = "Aplica cambios. Solo la puede usar el pipeline desde la rama ${var.apply_branch}."
 
   depends_on = [google_project_service.this]
+}
+
+resource "google_service_account" "build" {
+  project      = var.project_id
+  account_id   = "bnt-common-build"
+  display_name = "Build de imágenes (rama ${var.apply_branch})"
+  description  = "Construye, sube y firma imágenes. Solo la puede usar el pipeline desde la rama ${var.apply_branch}."
+
+  depends_on = [google_project_service.this]
+}
+
+# Único permiso de proyecto de la cuenta de build: registrar la firma de una
+# imagen (una "ocurrencia" de Container Analysis). Subir al repositorio y usar
+# la llave de firma son permisos por recurso que da 2-security.
+resource "google_project_iam_member" "build" {
+  for_each = toset(["roles/containeranalysis.occurrences.editor"])
+
+  project = var.project_id
+  role    = each.value
+  member  = "serviceAccount:${google_service_account.build.email}"
 }
 
 resource "google_project_iam_member" "plan" {

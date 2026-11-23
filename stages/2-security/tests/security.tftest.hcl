@@ -40,13 +40,13 @@ run "un_keyring_por_entorno_y_region" {
   }
 
   assert {
-    condition     = toset(keys(module.kms["common-usc1"].key_ids)) == toset(["secrets", "gcs"]) && toset(keys(module.kms["common-use4"].key_ids)) == toset(["secrets"])
-    error_message = "common debe tener la llave del secreto de la VPN (y en usc1 la del bucket de logs)."
+    condition     = toset(keys(module.kms["common-usc1"].key_ids)) == toset(["secrets", "gcs", "ar"]) && toset(keys(module.kms["common-use4"].key_ids)) == toset(["secrets"])
+    error_message = "common debe tener la llave del secreto de la VPN (y en usc1 la del bucket de logs y la del repositorio de imágenes)."
   }
 
   assert {
-    condition     = sum([for m in module.kms : length(m.key_ids)]) == 19
-    error_message = "Se esperan 19 llaves en total."
+    condition     = sum([for m in module.kms : length(m.key_ids)]) == 20
+    error_message = "Se esperan 20 llaves en total."
   }
 }
 
@@ -128,5 +128,34 @@ run "binary_authorization_dev_en_auditoria_y_el_resto_bloquea" {
   assert {
     condition     = contains(keys(google_project_service.this), "binaryauthorization.googleapis.com") && contains(keys(google_project_service.this), "containeranalysis.googleapis.com")
     error_message = "Deben habilitarse las APIs de Binary Authorization y Container Analysis."
+  }
+}
+
+run "repositorio_de_imagenes_y_cuenta_de_build" {
+  command = plan
+
+  assert {
+    condition     = module.images.url == "us-central1-docker.pkg.dev/bnt-sandbox-test/bnt-common-images"
+    error_message = "Debe existir el repositorio común de imágenes."
+  }
+
+  assert {
+    condition     = local.agents.artifact_registry == "serviceAccount:service-123456789012@gcp-sa-artifactregistry.iam.gserviceaccount.com"
+    error_message = "El agente de Artifact Registry no tiene el formato esperado."
+  }
+
+  assert {
+    condition     = local.build_sa == "serviceAccount:bnt-common-build@bnt-sandbox-test.iam.gserviceaccount.com"
+    error_message = "La cuenta de build debe ser la que crea 0-bootstrap."
+  }
+
+  assert {
+    condition     = local.image_signers["build"] == local.build_sa
+    error_message = "La cuenta de build debe poder firmar las imágenes."
+  }
+
+  assert {
+    condition     = contains(keys(google_project_service.this), "artifactregistry.googleapis.com")
+    error_message = "Debe habilitarse la API de Artifact Registry."
   }
 }

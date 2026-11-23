@@ -34,7 +34,7 @@ Módulo `modules/binary-authorization`, llamado desde `stages/2-security`:
 
 | Deuda | Motivo |
 |---|---|
-| **Nadie puede firmar todavía** (`image_signers` vacío, con TODO) | No hay pipeline de build ni repositorio de Artifact Registry; el desarrollo de aplicaciones está fuera de alcance. En prod, una imagen propia sin firma será rechazada |
+| ~~Nadie puede firmar todavía~~ | Resuelto en el ADR 0012: la cuenta `bnt-common-build` firma desde el workflow Build |
 | **La llave de firma no rota sola** (`CKV_GCP_43` suprimido en esa llave) | Cloud KMS no rota llaves asimétricas. Se rota por pull request cambiando `binauthz_key_versions` (`docs/runbooks/rotar-llave-firma.md`). El runbook no se ha ensayado de punta a punta |
 | Desactivar la versión 1 de la llave es manual | La crea KMS junto con la llave y Terraform no la administra; es un `gcloud` de una sola vez en la primera rotación |
 | Desplegar por digest (`imagen@sha256:…`) | Binary Authorization rechaza las referencias por etiqueta; salió en la prueba del 22 nov (`docs/runbooks/prueba-binary-authorization-2026-11-22.md`) |

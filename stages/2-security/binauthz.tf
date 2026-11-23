@@ -23,7 +23,7 @@ module "binary_authorization" {
   keyring_id           = module.kms["common-usc1"].keyring_id
   cluster_rules        = local.binauthz_cluster_rules
   signing_key_versions = local.binauthz_key_versions
-  signers              = var.image_signers
+  signers              = local.image_signers
   labels               = merge(local.base_labels, { env = "common" })
 
   depends_on = [google_project_service.this]

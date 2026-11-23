@@ -17,5 +17,6 @@ escribe uno nuevo que lo reemplaza.
 | [0009](0009-computo-y-datos.md) | Cómputo y datos: GKE Autopilot privado y Cloud SQL con HA y réplica en us-east4 | Aceptada; solo dev desplegado |
 | [0010](0010-observabilidad.md) | Observabilidad: logs centralizados con CMEK, 4 alertas y tablero | Aceptada; aplicada en sandbox |
 | [0011](0011-binary-authorization.md) | Binary Authorization: solo imágenes firmadas en GKE (dev en auditoría, el resto bloquea) | Aceptada; aplicada en sandbox (dev) |
+| [0012](0012-artifact-registry-y-build.md) | Repositorio de imágenes con CMEK y pipeline de build que firma por digest | Aceptada; el pipeline no despliega |
 
 Formato: contexto → decisión → alternativas → consecuencias.

@@ -74,8 +74,9 @@ Firma cada imagen propia **por digest** con la versión `N`:
 gcloud beta container binauthz attestations sign-and-create --project=PROYECTO --artifact-url="IMAGEN@sha256:DIGEST" --attestor=bnt-common-build-attestor --attestor-project=PROYECTO --keyversion-project=PROYECTO --keyversion-location=us-central1 --keyversion-keyring=bnt-common-sec-usc1-kr --keyversion-key=image-signing --keyversion=N
 ```
 
-Cambia el pipeline de build para que firme con la versión `N` (salida
-`binauthz_signing_key_version` de 2-security).
+Haz que el pipeline de build firme con la versión `N`: actualiza la variable de
+GitHub `BINAUTHZ_KEY_VERSION` con la salida `binauthz_signing_key_version` de
+2-security.
 
 Comprueba que cada imagen tiene ya una firma de la versión `N`:
 

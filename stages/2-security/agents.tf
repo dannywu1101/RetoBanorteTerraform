@@ -20,6 +20,15 @@ resource "google_project_service_identity" "secret_manager" {
   service = "secretmanager.googleapis.com"
 }
 
+resource "google_project_service_identity" "artifact_registry" {
+  provider = google-beta
+
+  project = var.project_id
+  service = "artifactregistry.googleapis.com"
+
+  depends_on = [google_project_service.this]
+}
+
 data "google_storage_project_service_account" "this" {
   project = var.project_id
 }
@@ -33,5 +42,7 @@ locals {
     storage        = "serviceAccount:${data.google_storage_project_service_account.this.email_address}"
     gke            = "serviceAccount:service-${local.project_number}@container-engine-robot.iam.gserviceaccount.com"
     compute        = "serviceAccount:service-${local.project_number}@compute-system.iam.gserviceaccount.com"
+
+    artifact_registry = "serviceAccount:service-${local.project_number}@gcp-sa-artifactregistry.iam.gserviceaccount.com"
   }
 }
