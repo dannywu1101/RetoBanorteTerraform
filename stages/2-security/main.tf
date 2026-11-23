@@ -5,6 +5,7 @@
 #   agents.tf   service agents de Google que cifran con las llaves
 #   main.tf     keyrings y llaves por entorno y región
 #   secrets.tf  secreto de la clave de la HA VPN
+#   binauthz.tf Binary Authorization: solo imágenes firmadas en GKE
 #
 # VPC Service Controls (perímetro de prod) NO está aquí: necesita una
 # organización de GCP y en sandbox no hay (ADR 0008).

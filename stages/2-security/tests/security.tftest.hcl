@@ -13,6 +13,14 @@ override_data {
   values = { email_address = "service-123456789012@gs-project-accounts.iam.gserviceaccount.com" }
 }
 
+override_data {
+  target = module.binary_authorization.data.google_kms_crypto_key_version.signer
+  values = {
+    id         = "//cloudkms.googleapis.com/v1/projects/bnt-sandbox-test/locations/us-central1/keyRings/bnt-common-sec-usc1-kr/cryptoKeys/image-signing/cryptoKeyVersions/1"
+    public_key = [{ pem = "-----BEGIN PUBLIC KEY-----\nprueba\n-----END PUBLIC KEY-----\n", algorithm = "EC_SIGN_P256_SHA256" }]
+  }
+}
+
 variables {
   project_id  = "bnt-sandbox-test"
   cost_center = "test"
@@ -96,5 +104,24 @@ run "secreto_de_la_vpn_cifrado_y_replicado" {
   assert {
     condition     = google_secret_manager_secret.vpn_psk.labels["managed_by"] == "terraform"
     error_message = "El secreto debe llevar las etiquetas obligatorias."
+  }
+}
+
+run "binary_authorization_dev_en_auditoria_y_el_resto_bloquea" {
+  command = plan
+
+  assert {
+    condition     = local.binauthz_cluster_rules == { "us-central1.bnt-dev-app-gke" = "DRYRUN" }
+    error_message = "Solo el clúster de dev puede estar en modo auditoría; qa y prod usan la regla por defecto (bloquear)."
+  }
+
+  assert {
+    condition     = module.binary_authorization.attestor_name == "bnt-common-build-attestor"
+    error_message = "Debe existir el attestor que verifica las firmas."
+  }
+
+  assert {
+    condition     = contains(keys(google_project_service.this), "binaryauthorization.googleapis.com") && contains(keys(google_project_service.this), "containeranalysis.googleapis.com")
+    error_message = "Deben habilitarse las APIs de Binary Authorization y Container Analysis."
   }
 }

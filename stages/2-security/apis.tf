@@ -4,6 +4,9 @@ resource "google_project_service" "this" {
   for_each = toset([
     "container.googleapis.com", # GKE (sprint 6)
     "sqladmin.googleapis.com",  # Cloud SQL (sprint 7)
+    # Binary Authorization: política y attestor, y las notas con las firmas.
+    "binaryauthorization.googleapis.com",
+    "containeranalysis.googleapis.com",
   ])
 
   project = var.project_id

@@ -124,9 +124,13 @@ variable "apply_sa_roles" {
     "roles/servicenetworking.networksAdmin", # Private Service Access
     "roles/secretmanager.secretAccessor",    # leer la clave de la VPN real
     # 2-security
-    "roles/cloudkms.admin",                 # keyrings, llaves y sus permisos
-    "roles/secretmanager.admin",            # crear el secreto de la VPN (no su valor)
-    "roles/serviceusage.serviceUsageAdmin", # habilitar APIs y crear service agents
+    "roles/cloudkms.admin",                     # keyrings, llaves y sus permisos
+    "roles/secretmanager.admin",                # crear el secreto de la VPN (no su valor)
+    "roles/serviceusage.serviceUsageAdmin",     # habilitar APIs y crear service agents
+    "roles/cloudkms.publicKeyViewer",           # leer la llave pública de firma de imágenes
+    "roles/binaryauthorization.attestorsAdmin", # attestor de Binary Authorization y sus permisos
+    "roles/binaryauthorization.policyEditor",   # política de Binary Authorization
+    "roles/containeranalysis.admin",            # nota de las firmas y sus permisos
     # 5-workloads
     "roles/container.admin",         # clústeres GKE
     "roles/cloudsql.admin",          # instancias, bases y usuarios IAM
@@ -150,10 +154,14 @@ variable "plan_sa_roles" {
   # Roles de lectura específicos: los roles básicos (viewer) dan lectura a todo
   # el proyecto y CIS pide no usarlos (CKV_GCP_117).
   default = [
-    "roles/compute.viewer",       # redes, firewall, VPN, Cloud Armor
-    "roles/dns.reader",           # zonas y políticas DNS
-    "roles/secretmanager.viewer", # metadatos de secretos (no su valor)
-    "roles/cloudkms.viewer",      # 2-security: keyrings y llaves
+    "roles/compute.viewer",                      # redes, firewall, VPN, Cloud Armor
+    "roles/dns.reader",                          # zonas y políticas DNS
+    "roles/secretmanager.viewer",                # metadatos de secretos (no su valor)
+    "roles/cloudkms.viewer",                     # 2-security: keyrings y llaves
+    "roles/cloudkms.publicKeyViewer",            # 2-security: llave pública de firma de imágenes
+    "roles/binaryauthorization.attestorsViewer", # 2-security: attestor
+    "roles/binaryauthorization.policyViewer",    # 2-security: política de Binary Authorization
+    "roles/containeranalysis.notes.viewer",      # 2-security: nota de las firmas
     "roles/serviceusage.serviceUsageViewer",
     "roles/container.viewer",     # 5-workloads: GKE
     "roles/cloudsql.viewer",      # 5-workloads: Cloud SQL

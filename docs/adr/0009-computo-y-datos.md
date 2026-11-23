@@ -35,7 +35,7 @@ Se despliega **solo dev**. prod (HA + réplica) se levanta para el simulacro de 
 | Pendiente | Motivo |
 |---|---|
 | Balanceador global + Cloud Armor + certificado | Necesita un dominio de Banorte |
-| Binary Authorization ("solo imágenes firmadas") | Siguiente iteración; suprimido en checkov con motivo |
+| ~~Binary Authorization ("solo imágenes firmadas")~~ | Resuelto en el ADR 0011 |
 | GKE de DR en us-east4 | La subred de DR no tiene rangos de GKE reservados (ADR 0003) |
 | CMEK de los discos de arranque de los nodos | Autopilot no expone esa opción en este módulo; los Secrets sí van con CMEK |
 | qa | Misma forma que dev; se genera cuando haga falta |
@@ -43,4 +43,4 @@ Se despliega **solo dev**. prod (HA + réplica) se levanta para el simulacro de 
 
 ## Supresiones de checkov (con motivo en el código)
 
-GKE: `CKV_GCP_66` (Binary Authorization pendiente), `CKV_GCP_65` (Google Groups requiere Workspace de Banorte), `CKV_GCP_24` (PodSecurityPolicy retirada), `CKV_GCP_12`, `CKV_GCP_61`, `CKV_GCP_69` (Autopilot los gestiona). Storage: `CKV_GCP_62` (audit logs de 0-bootstrap).
+GKE: `CKV_GCP_65` (Google Groups requiere Workspace de Banorte), `CKV_GCP_24` (PodSecurityPolicy retirada), `CKV_GCP_12`, `CKV_GCP_61`, `CKV_GCP_69` (Autopilot los gestiona). Storage: `CKV_GCP_62` (audit logs de 0-bootstrap).

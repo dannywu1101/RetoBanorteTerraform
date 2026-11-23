@@ -14,3 +14,13 @@ output "vpn_psk_secret_id" {
   description = "ID del secreto de la clave de la VPN; va en vpn_shared_secret_id de 3-networks/shared."
   value       = google_secret_manager_secret.vpn_psk.id
 }
+
+output "binauthz_attestor_id" {
+  description = "ID del attestor de Binary Authorization; lo usa quien firma las imágenes."
+  value       = module.binary_authorization.attestor_id
+}
+
+output "binauthz_signing_key_version" {
+  description = "Versión de la llave de KMS con la que se firman las imágenes."
+  value       = module.binary_authorization.signing_key_version
+}
