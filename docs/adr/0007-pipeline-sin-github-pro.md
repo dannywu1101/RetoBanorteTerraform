@@ -92,6 +92,27 @@ red de prod ya creada y `prod` y `workloads-prod` en `TF_ROOTS`:
 **No probado:** la ruta completa desde cero, con la red creada por el propio
 pipeline y las 4 aprobaciones de dos personas distintas a quien lanza.
 
+### Excepción para mediciones en el sandbox
+
+Dos variables del repositorio relajan la aprobación sin tocar el código:
+
+| Variable | Por defecto | Para medir |
+|---|---|---|
+| `PROD_MIN_APPROVALS` | 2 (si no existe) | `1` |
+| `PROD_ALLOW_SELF_APPROVAL` | apagada: quien lanza no aprueba | `true` |
+
+Con las dos puestas, una sola persona lanza la corrida y la aprueba. Se usa
+solo para medir el pipeline o hacer simulacros en el sandbox, cuando el resto
+del equipo no está; se borran al terminar y la evidencia debe decir que se
+midió con la aprobación reducida.
+
+Riesgo aceptado: cualquier colaborador con permiso para editar variables del
+repo puede activarlas. Es la misma debilidad de la deuda 2 (la aprobación vive
+en el repo) y se cierra igual, con environments de GitHub. En la organización
+de Banorte estas variables no deben existir.
+
+**Estado de la excepción:** validada con `actionlint`; sin ejecutar.
+
 ## Alternativas consideradas
 
 | Opción | Por qué no (por ahora) |
