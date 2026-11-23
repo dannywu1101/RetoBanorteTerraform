@@ -23,5 +23,8 @@ escribe uno nuevo que lo reemplaza.
 | [0015](0015-servidor-llm.md) | Servidor de modelos de lenguaje (LLM) privado en dev: VM con Ollama, sin IP pública y con CMEK | Aceptada para dev; probada en el sandbox el 23 nov y apagada después |
 | [0016](0016-borrar-la-red-default.md) | Borrar a mano la red `default` del proyecto: excepción documentada a "nada a mano" | Aceptada y ejecutada el 23 nov |
 | [0017](0017-contrasena-de-redis-en-el-estado.md) | La contraseña de Redis (AUTH de Memorystore) queda en el estado de Terraform, como la clave de la VPN | Aceptada; Memorystore conectado en dev, apagado y sin aplicar |
+| [0018](0018-alcance-de-la-fase-3.md) | Alcance de la Fase 3: Memorystore, Cloud Run e ILB se conectan en dev con interruptor apagado; Filestore sin desplegar; MIG no se construye | Aceptada por el equipo el 23 nov; sin respuesta de Banorte; los tres conectados en dev, ninguno aplicado |
+| [0019](0019-filestore-sin-desplegar.md) | Filestore queda como módulo con pruebas, sin desplegar, por costo (estimado, sin verificar) | Aceptada por el equipo el 23 nov; sin respuesta de Banorte; el módulo nunca se ha aplicado |
+| [0020](0020-mig-no-se-construye.md) | No se construye un módulo de MIG: GKE Autopilot y Cloud Run cubren el cómputo de aplicación | Aceptada por el equipo el 23 nov; sin respuesta de Banorte |
 
 Formato: contexto → decisión → alternativas → consecuencias.

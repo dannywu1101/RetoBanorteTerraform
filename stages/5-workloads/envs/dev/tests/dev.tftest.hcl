@@ -315,6 +315,45 @@ run "balanceador_encendido_apunta_a_cloud_run_por_http" {
   }
 }
 
+# Lo que la raíz le pasa al módulo, leído de vuelta por sus salidas. El ID del
+# NEG no se conoce al planear, así que se fija aquí para poder compararlo.
+run "balanceador_cableado_a_la_red_de_dev_y_al_neg" {
+  command = plan
+
+  variables {
+    run_image_digest = "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    ilb_enabled      = true
+  }
+
+  override_resource {
+    target          = google_compute_region_network_endpoint_group.run
+    override_during = plan
+    values = {
+      id = "projects/bnt-sandbox-test/regions/us-central1/networkEndpointGroups/bnt-dev-run-demo-neg"
+    }
+  }
+
+  assert {
+    condition     = module.ilb[0].network == "https://www.googleapis.com/compute/v1/projects/bnt-sandbox-test/global/networks/bnt-dev-net-spoke-vpc"
+    error_message = "El balanceador debe vivir en la VPC de dev."
+  }
+
+  assert {
+    condition     = module.ilb[0].subnetwork == "https://www.googleapis.com/compute/v1/projects/bnt-sandbox-test/regions/us-central1/subnetworks/bnt-dev-net-spoke-usc1-snet"
+    error_message = "La IP del balanceador debe salir de la subred de dev en us-central1."
+  }
+
+  assert {
+    condition     = module.ilb[0].proxy_only_subnet_id == "projects/bnt-sandbox-test/regions/us-central1/subnetworks/bnt-dev-net-spoke-usc1-proxy-snet"
+    error_message = "El balanceador debe encadenarse a la subred proxy-only de dev."
+  }
+
+  assert {
+    condition     = module.ilb[0].backend_groups == toset(["projects/bnt-sandbox-test/regions/us-central1/networkEndpointGroups/bnt-dev-run-demo-neg"])
+    error_message = "El único backend del balanceador debe ser el NEG de Cloud Run."
+  }
+}
+
 run "balanceador_sin_cloud_run_se_rechaza" {
   command = plan
 
