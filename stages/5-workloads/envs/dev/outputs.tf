@@ -47,3 +47,13 @@ output "redis_server_ca_certs" {
   description = "Certificados de la CA de Redis, para que el cliente valide TLS (son públicos; null si está apagado)."
   value       = one(module.redis[*].server_ca_certs)
 }
+
+output "run_uri" {
+  description = "URL del servicio de Cloud Run; solo responde desde la red de dev (null si está apagado)."
+  value       = one(module.run[*].uri)
+}
+
+output "run_service_account" {
+  description = "Cuenta con la que corre el servicio de Cloud Run (null si está apagado)."
+  value       = one(module.run[*].service_account_email)
+}

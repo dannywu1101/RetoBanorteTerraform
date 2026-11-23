@@ -32,8 +32,10 @@ override_data {
           gke     = "projects/bnt-sandbox-test/locations/us-central1/keyRings/bnt-dev-sec-usc1-kr/cryptoKeys/gke"
           secrets = "projects/bnt-sandbox-test/locations/us-central1/keyRings/bnt-dev-sec-usc1-kr/cryptoKeys/secrets"
           redis   = "projects/bnt-sandbox-test/locations/us-central1/keyRings/bnt-dev-sec-usc1-kr/cryptoKeys/redis"
+          run     = "projects/bnt-sandbox-test/locations/us-central1/keyRings/bnt-dev-sec-usc1-kr/cryptoKeys/run"
         }
       }
+      image_repository_url = "us-central1-docker.pkg.dev/bnt-sandbox-test/bnt-common-images"
     }
   }
 }
@@ -197,4 +199,54 @@ run "redis_encendido_con_su_llave_y_en_la_red_de_dev" {
     condition     = module.redis[0].network == "projects/bnt-sandbox-test/global/networks/bnt-dev-net-spoke-vpc"
     error_message = "Redis solo debe alcanzarse desde la VPC de dev."
   }
+}
+
+# --- Cloud Run ---
+
+run "cloud_run_apagado_por_defecto" {
+  command = plan
+
+  assert {
+    condition     = length(module.run) == 0 && output.run_uri == null && output.run_service_account == null
+    error_message = "Sin un digest aprobado no debe crearse el servicio de Cloud Run."
+  }
+}
+
+run "cloud_run_encendido_con_la_imagen_por_digest_y_su_llave" {
+  command = plan
+
+  variables {
+    run_image_digest = "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  }
+
+  assert {
+    condition     = length(module.run) == 1 && module.run[0].name == "bnt-dev-run-demo"
+    error_message = "Con un digest debe crearse el servicio con la convención de nombres."
+  }
+
+  # Lo que la raíz le pasa al módulo, leído de vuelta por sus salidas.
+  assert {
+    condition     = module.run[0].image == "us-central1-docker.pkg.dev/bnt-sandbox-test/bnt-common-images/demo@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    error_message = "La imagen debe ser la demo del repositorio de 2-security, por digest."
+  }
+
+  assert {
+    condition     = module.run[0].kms_key == "projects/bnt-sandbox-test/locations/us-central1/keyRings/bnt-dev-sec-usc1-kr/cryptoKeys/run"
+    error_message = "Cloud Run debe cifrarse con la llave run de dev, no con la de otro servicio."
+  }
+
+  assert {
+    condition     = module.run[0].invokers == toset(["serviceAccount:bnt-dev-app@bnt-sandbox-test.iam.gserviceaccount.com"])
+    error_message = "Solo la cuenta de la aplicación de dev debe poder invocar el servicio."
+  }
+}
+
+run "cloud_run_rechaza_una_etiqueta" {
+  command = plan
+
+  variables {
+    run_image_digest = "latest"
+  }
+
+  expect_failures = [var.run_image_digest]
 }

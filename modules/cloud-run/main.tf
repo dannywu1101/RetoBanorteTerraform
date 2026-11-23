@@ -10,8 +10,8 @@
 #      Un allUsers puesto fuera de Terraform lo debe frenar la política de
 #      organización de 1-org (que aún no existe).
 #
-# Dependencias que este módulo NO resuelve (las hace otra tarea, en 2-security y
-# 0-bootstrap; sin ellas el apply falla):
+# Dependencias que este módulo NO crea (viven en 2-security y 0-bootstrap; sin
+# ellas el apply falla):
 #   - API run.googleapis.com habilitada.
 #   - Llave KMS 'run' por keyring de entorno, en la misma región del servicio.
 #   - Identidad del agente de Cloud Run (service-<n>@serverless-robot-prod) con

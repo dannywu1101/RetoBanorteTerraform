@@ -22,3 +22,20 @@ output "latest_ready_revision" {
   description = "Última revisión lista del servicio."
   value       = google_cloud_run_v2_service.this.latest_ready_revision
 }
+
+# Las tres siguientes repiten entradas: sirven para que las raíces prueben que
+# pasaron la imagen, la llave y los invocadores correctos.
+output "image" {
+  description = "Imagen que corre el servicio, por digest."
+  value       = google_cloud_run_v2_service.this.template[0].containers[0].image
+}
+
+output "kms_key" {
+  description = "Llave KMS que cifra la imagen del servicio."
+  value       = google_cloud_run_v2_service.this.template[0].encryption_key
+}
+
+output "invokers" {
+  description = "Quién puede invocar el servicio."
+  value       = toset(keys(google_cloud_run_v2_service_iam_member.invoker))
+}
