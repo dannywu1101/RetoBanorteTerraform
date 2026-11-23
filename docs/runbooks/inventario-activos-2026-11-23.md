@@ -1,0 +1,122 @@
+# Evidencia — inventario de activos contra el estado de Terraform (23 de noviembre de 2026)
+
+Objetivo 2 de CLAUDE.md: **cero recursos creados manualmente**, verificado con Cloud Asset Inventory.
+
+Se hizo a nivel de proyecto, que no necesita organización. Es el sandbox, no producción: prod no estaba desplegado.
+
+**Resultado: lo único que existe sin administrar y que no creó Google como consecuencia de algo administrado es la red `default` (con sus subredes, rutas y 4 reglas de firewall), la cuenta de servicio por defecto de Compute Engine y un permiso `owner` dado a una persona.** No hay ninguna llave de cuenta de servicio creada por usuarios.
+
+Hay partes que no se pudieron comparar; están al final.
+
+## Cómo se hizo
+
+1. Se habilitó la API `cloudasset.googleapis.com` por Terraform (`2-security`, PR #42).
+2. Se listó todo lo que existe: `gcloud asset search-all-resources --scope=projects/<proyecto>`.
+3. Se bajó el estado de Terraform de las 6 raíces (`0-bootstrap`, `2-security`, `3-networks/shared`, `3-networks/dev`, `5-workloads/dev`, `6-observability`) y de `3-networks/prod`, que conserva 3 restos.
+4. Cada activo se buscó en el estado por su identificador y, donde los servicios nombran distinto, por su nombre visible.
+5. Lo que no apareció se revisó a mano y con consultas en vivo.
+
+Totales: **1228 activos** en el inventario y **213 recursos** en el estado.
+
+## Resultado por grupo
+
+| Grupo | Activos | Qué es |
+|---|---|---|
+| Administrado por Terraform | 96 | Coincide con un recurso del estado |
+| Dentro del clúster (Kubernetes) | 679 | Objetos del clúster de dev: los crean GKE y el workflow Build, no Terraform |
+| Creado por Google o por el pipeline a partir de algo administrado | 362 | Ver la tabla siguiente |
+| **Sin administrar** | **91** | Red `default` y cuenta por defecto de Compute Engine |
+
+### Creado a partir de algo administrado (362)
+
+| Activos | Qué son |
+|---|---|
+| 165 | DNS interno del clúster: zonas, políticas y registros `cluster.local` que crea GKE |
+| 54 | Imágenes y paquetes en Artifact Registry, publicados por el workflow Build |
+| 32 | APIs habilitadas que no están en Terraform (ver nota) |
+| 22 | Versiones de las llaves de KMS administradas |
+| 17 | Rutas automáticas de las VPC administradas |
+| 14 | Respaldos de Cloud SQL |
+| 10 | Grupos de nodos de Autopilot |
+| 9 | Ajustes por zona de Compute Engine |
+| 8 | Catálogo interno de Google (`@bigquery`, `@storage`, ...) |
+| 6 | Registros dentro de las zonas DNS propias (SOA, NS y los administrados) |
+| 6 | Fleet por defecto y funciones de fleet que Google activa sola |
+| 4 | Temas de Pub/Sub de Container Analysis |
+| 3 | Direcciones que crean Cloud NAT y Cloud DNS |
+| 3 | Service Directory del clúster (Private Service Connect) |
+| 6 | Sinks, buckets de logs y almacén de trazas por defecto (`_Default`, `_Required`, `_Trace`) |
+| 2 | Reglas de firewall `gke-*` que crea GKE |
+| 1 | Facturación del proyecto |
+
+**Nota sobre las 32 APIs.** Terraform habilita 19. Las otras 32 están encendidas sin estar en el código: `bigquery` y sus variantes, `logging`, `monitoring`, `pubsub`, `oslogin`, `cloudtrace`, `datastore`, `file`, `backupdr`, `gkebackup`, entre otras. Casi todas las enciende Google por defecto en un proyecto nuevo o al habilitar otra API que depende de ellas. **Con esta herramienta no se puede saber cuál encendió una persona**; para eso hacen falta los logs de auditoría.
+
+## Sin administrar (91)
+
+| Recurso | Cantidad | Origen | Qué hacer |
+|---|---|---|---|
+| Red `default` | 1 | La crea Google en todo proyecto nuevo | Borrarla (ADR 0016, pendiente de aprobación) |
+| Subredes de `default` | 42 | Una por región | Se van con la red |
+| Rutas de `default` | 43 | Automáticas | Se van con la red |
+| Reglas `default-allow-ssh`, `-rdp`, `-icmp`, `-internal` | 4 | Las crea Google con la red | Borrarlas con la red; SSH y RDP están abiertos a internet |
+| Cuenta de servicio por defecto de Compute Engine | 1 | La crea Google al habilitar Compute | Nada la usa y no tiene llaves. Deshabilitarla es una mejora pendiente |
+
+Nada de esto lo creó una persona, pero tampoco está en Terraform: cuenta como excepción documentada, no como "cero".
+
+## Permisos del proyecto
+
+Asset Inventory no lista los permisos como recursos, así que se compararon aparte con `gcloud projects get-iam-policy`.
+
+| Permisos a nivel de proyecto | Cantidad |
+|---|---|
+| Vivos | 65 |
+| En el estado de Terraform | 49 |
+| Coinciden | 49 de 49 |
+| Vivos y no en el estado | 16 |
+
+Los 16 que no están en el estado:
+
+- **15 son de agentes de servicio de Google** (`compute.serviceAgent`, `container.serviceAgent`, etc.). Google los da solo al habilitar cada API.
+- **1 es el rol `owner` de una persona.** Es quien creó el proyecto y aplicó `0-bootstrap`. Contradice "los permisos se dan a grupos, nunca a personas" (CLAUDE.md 3.2). En el sandbox no hay grupos porque no hay organización; queda como excepción.
+
+**Llaves de cuentas de servicio creadas por usuarios: 0**, revisadas en todas las cuentas del proyecto (regla 2).
+
+## Entradas viejas del inventario
+
+El inventario traía activos que ya no existen. Se comprobó en vivo que no están:
+
+| En el inventario | En vivo |
+|---|---|
+| 8 grupos de nodos del clúster `bnt-prod-app-gke` | El clúster no existe |
+| 4 zonas DNS de encarnaciones anteriores del clúster de dev | Solo existe la zona del clúster actual |
+| 2 respaldos de las instancias de Cloud SQL de prod | Solo hay 5 respaldos, todos de dev |
+
+Es retraso del índice de búsqueda de Asset Inventory, no recursos huérfanos. Conviene saberlo: **el inventario puede mostrar durante horas algo que ya se borró.**
+
+## Lo que no se pudo comparar
+
+| Qué | Por qué | Cuántos recursos del estado |
+|---|---|---|
+| Permisos sobre recursos concretos (llaves, cuentas, buckets, repositorios, notas) | Asset Inventory no los lista como recursos y solo se compararon los del proyecto. Faltaría `search-all-iam-policies` | 46 |
+| Reglas dentro de las políticas de firewall y sus asociaciones | El inventario lista la política, no cada regla | 11 |
+| Peerings entre redes, Cloud NAT, base y usuario de Cloud SQL, identidades de agentes, configuración de auditoría | No aparecen como activos propios en la búsqueda | 9 |
+| Quién habilitó cada API | Hace falta el log de auditoría | — |
+| Objetos de Kubernetes | Viven dentro del clúster; no los administra Terraform. Habría que compararlos con los manifiestos del repo | — |
+| **Producción** | No estaba desplegada. El objetivo habla de producción | — |
+| qa | Nunca se ha desplegado | — |
+
+## Qué significa para el objetivo 2
+
+- **Medido en el sandbox:** de lo que se pudo comparar, no hay nada creado a mano por el equipo. Lo no administrado lo creó Google.
+- **No medido:** producción, los permisos por recurso y los objetos dentro del clúster.
+- **Para dar el objetivo por cumplido** falta repetir esto con prod desplegado, borrar la red `default` y cerrar las partes que no se pudieron comparar.
+
+## Cómo repetirlo
+
+```bash
+gcloud asset search-all-resources --scope=projects/<proyecto> --format=json > activos.json
+terraform -chdir=<raíz> state pull > <raíz>.json   # una vez por raíz
+gcloud projects get-iam-policy <proyecto> --format=json > iam.json
+```
+
+La comparación se hizo con un script de Python de una sola vez, que no está en el repositorio. Si se va a repetir cada sprint, conviene versionarlo en `scripts/`.
