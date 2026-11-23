@@ -140,6 +140,8 @@ variable "apply_sa_roles" {
     "roles/iam.serviceAccountAdmin",  # cuentas de la app y de los nodos
     "roles/iam.serviceAccountUser",   # GKE actúa como la cuenta de los nodos
     "roles/compute.instanceAdmin.v1", # VM del servidor LLM (ADR 0015)
+    "roles/redis.admin",              # Memorystore (incluye leer la contraseña de AUTH, ADR 0017)
+    "roles/run.admin",                # servicios de Cloud Run y sus invocadores
     # 6-observability
     "roles/logging.configWriter", # sinks de logs
     "roles/monitoring.editor",    # alertas, canales y tableros
@@ -170,6 +172,8 @@ variable "plan_sa_roles" {
     "roles/serviceusage.serviceUsageViewer",
     "roles/container.viewer",     # 5-workloads: GKE
     "roles/cloudsql.viewer",      # 5-workloads: Cloud SQL
+    "roles/redis.viewer",         # 5-workloads: Memorystore (no lee la contraseña de AUTH)
+    "roles/run.viewer",           # 5-workloads: Cloud Run
     "roles/iam.securityReviewer", # leer políticas IAM (llaves, cuentas, proyecto)
     "roles/logging.viewer",       # 6-observability: sinks
     "roles/monitoring.viewer",    # 6-observability: alertas y tableros
