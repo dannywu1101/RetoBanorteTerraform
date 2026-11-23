@@ -173,3 +173,12 @@ run "repositorio_de_paquetes_para_gitops" {
     error_message = "Deben habilitarse las APIs de fleet y de Config Sync."
   }
 }
+
+run "api_de_asset_inventory_habilitada" {
+  command = plan
+
+  assert {
+    condition     = contains(keys(google_project_service.this), "cloudasset.googleapis.com")
+    error_message = "Hace falta la API de Cloud Asset Inventory para verificar que no hay recursos creados a mano."
+  }
+}
