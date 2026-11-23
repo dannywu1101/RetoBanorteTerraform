@@ -34,11 +34,11 @@ Cifras contadas sobre `main` el 23 de noviembre de 2026.
 | Qué | Cuánto |
 |---|---|
 | Módulos de Terraform | 18 |
-| Bloques `run` de `terraform test` | 298 |
+| Bloques `run` de `terraform test` | 305 |
 | Decisiones de arquitectura (ADR) | 17 |
 | Runbooks y evidencias | 11 |
-| Pull requests fusionados | 48 |
-| checkov | 526 pasan, 0 fallan, 72 omitidas |
+| Pull requests fusionados | 50 |
+| checkov | 541 pasan, 0 fallan, 72 omitidas |
 
 Estado por etapa. "Aplicado" significa desplegado en el sandbox.
 
@@ -68,6 +68,8 @@ Lo más reciente primero. Todo del 23 de noviembre de 2026 salvo donde se indica
 
 | PR | Qué cambió |
 |---|---|
+| #54 | **Balanceador interno conectado en dev, apagado.** Va delante de Cloud Run con un NEG serverless. Solo HTTP: no hay certificado ni dominio |
+| #52 | **Cloud Run conectado en dev, apagado.** La imagen demo firmada como servicio interno; se enciende con un digest |
 | #51 | **Memorystore conectado en dev, apagado.** Encenderlo es un PR. La contraseña de Redis queda en el estado ([ADR 0017](docs/adr/0017-contrasena-de-redis-en-el-estado.md)) |
 | #49, #50 | Roles del pipeline, llaves KMS, agentes y APIs para Memorystore y Cloud Run |
 | #47, #48 | Cuenta de servicio por defecto de Compute Engine deshabilitada. El inventario queda en **0 activos sin administrar** |
@@ -83,9 +85,8 @@ Lo más reciente primero. Todo del 23 de noviembre de 2026 salvo donde se indica
 
 **En curso**
 
-- **Cloud Run en dev, apagado** (PR #52, abierto): la imagen demo firmada como servicio interno.
-- **Balanceador interno en dev, apagado** (rama `feat/dev-ilb`, sin PR): delante de Cloud Run, solo HTTP porque no hay certificado ni dominio.
-- **ADR 0018 a 0020** (escritos, sin PR): alcance de la Fase 3, Filestore sin desplegar por costo, y por qué no se construye un MIG. Son decisiones del equipo, sin respuesta de Banorte.
+- **Los tres servicios de la Fase 3 ya están conectados en dev y apagados** (Memorystore, Cloud Run y balanceador interno). **Ninguno se ha aplicado todavía**: solo tienen pruebas con proveedor simulado.
+- **ADR 0018 a 0020** (escritos, aún no en `main`): alcance de la Fase 3, Filestore sin desplegar por costo, y por qué no se construye un MIG. Son decisiones del equipo, sin respuesta de Banorte.
 
 **Lo que sigue**
 
@@ -317,8 +318,8 @@ apaga con un pull request que cambie el valor en
 |---|---|---|---|
 | `llm_server_enabled` | VM privada con Ollama | Apagado. Probado el 23 nov | Cerca de 0.13 USD por hora |
 | `redis_enabled` | Memorystore (Redis) privado con TLS y contraseña | Apagado. **Nunca aplicado** | Estimado, sin verificar: 0.05 USD por hora |
-| `run_image_digest` | Cloud Run interno con la imagen demo firmada | PR #52 abierto. **Nunca aplicado** | Escala a cero |
-| `ilb_enabled` | Balanceador interno delante de Cloud Run | En rama, sin PR. **Nunca aplicado** | Sin estimar |
+| `run_image_digest` | Cloud Run interno con la imagen demo firmada (`null` = apagado) | Apagado. **Nunca aplicado** | Escala a cero |
+| `ilb_enabled` | Balanceador interno delante de Cloud Run (exige `run_image_digest`) | Apagado. **Nunca aplicado** | Sin estimar |
 
 Límites del sandbox (fijos): 12 vCPU y 250 GB de SSD.
 
