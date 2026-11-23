@@ -88,3 +88,40 @@ run "cuenta_de_la_aplicacion" {
     error_message = "La cuenta de Kubernetes app/app debe poder actuar como la cuenta de la app."
   }
 }
+
+run "plano_de_control_cerrado_por_defecto" {
+  command = plan
+
+  assert {
+    condition     = length(var.master_authorized_cidrs) == 0
+    error_message = "Por defecto nadie desde internet puede usar kubectl contra el clúster."
+  }
+}
+
+run "acepta_una_ip_individual_temporal" {
+  command = plan
+
+  variables {
+    master_authorized_cidrs = ["203.0.113.7/32"]
+  }
+}
+
+run "falla_si_se_abre_un_rango" {
+  command = plan
+
+  variables {
+    master_authorized_cidrs = ["203.0.113.0/24"]
+  }
+
+  expect_failures = [var.master_authorized_cidrs]
+}
+
+run "falla_si_se_abre_a_internet" {
+  command = plan
+
+  variables {
+    master_authorized_cidrs = ["0.0.0.0/0"]
+  }
+
+  expect_failures = [var.master_authorized_cidrs]
+}

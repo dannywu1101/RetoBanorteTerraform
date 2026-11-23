@@ -42,3 +42,16 @@ variable "cost_center" {
     error_message = "cost_center debe usar solo minúsculas, dígitos, guiones o guion bajo."
   }
 }
+
+# Acceso temporal a kubectl (p. ej. una prueba). Se pasa con -var al aplicar y
+# se vuelve a aplicar vacío al terminar; nunca se deja en un tfvars.
+variable "master_authorized_cidrs" {
+  description = "IP individuales (/32) que pueden usar kubectl contra el clúster. Vacío = nadie desde internet (ADR 0009)."
+  type        = list(string)
+  default     = []
+
+  validation {
+    condition     = alltrue([for c in var.master_authorized_cidrs : can(cidrhost(c, 0)) && endswith(c, "/32")])
+    error_message = "master_authorized_cidrs solo acepta IP individuales con /32; nunca rangos ni 0.0.0.0/0."
+  }
+}
