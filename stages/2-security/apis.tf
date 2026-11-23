@@ -11,6 +11,9 @@ resource "google_project_service" "this" {
     # GitOps (ADR 0014): fleet y Config Sync.
     "gkehub.googleapis.com",
     "anthosconfigmanagement.googleapis.com",
+    # Cloud Asset Inventory: comparar lo que existe en el proyecto contra el
+    # estado de Terraform (objetivo 2: cero recursos creados a mano).
+    "cloudasset.googleapis.com",
   ])
 
   project = var.project_id
