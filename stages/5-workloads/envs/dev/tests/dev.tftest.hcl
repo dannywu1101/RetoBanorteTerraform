@@ -17,6 +17,15 @@ override_data {
           secondary_range_names = ["gke-pods", "gke-services"]
         }
       }
+      proxy_only_subnets = {
+        usc1 = {
+          id        = "projects/bnt-sandbox-test/regions/us-central1/subnetworks/bnt-dev-net-spoke-usc1-proxy-snet"
+          self_link = "https://www.googleapis.com/compute/v1/projects/bnt-sandbox-test/regions/us-central1/subnetworks/bnt-dev-net-spoke-usc1-proxy-snet"
+          name      = "bnt-dev-net-spoke-usc1-proxy-snet"
+          region    = "us-central1"
+          cidr      = "10.10.32.0/23"
+        }
+      }
     }
   }
 }
@@ -249,4 +258,69 @@ run "cloud_run_rechaza_una_etiqueta" {
   }
 
   expect_failures = [var.run_image_digest]
+}
+
+# --- Balanceador interno hacia Cloud Run ---
+
+run "balanceador_apagado_por_defecto" {
+  command = plan
+
+  assert {
+    condition     = length(module.ilb) == 0 && length(google_compute_region_network_endpoint_group.run) == 0 && output.ilb_ip == null
+    error_message = "El balanceador cuesta mientras existe: por defecto no debe crearse."
+  }
+}
+
+run "balanceador_apagado_aunque_cloud_run_este_encendido" {
+  command = plan
+
+  variables {
+    run_image_digest = "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  }
+
+  assert {
+    condition     = length(module.run) == 1 && length(module.ilb) == 0 && length(google_compute_region_network_endpoint_group.run) == 0
+    error_message = "Encender Cloud Run no debe crear el balanceador: tiene su propio interruptor."
+  }
+}
+
+run "balanceador_encendido_apunta_a_cloud_run_por_http" {
+  command = plan
+
+  variables {
+    run_image_digest = "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    ilb_enabled      = true
+  }
+
+  assert {
+    condition     = length(module.ilb) == 1
+    error_message = "Con ilb_enabled = true y Cloud Run encendido debe crearse el balanceador."
+  }
+
+  assert {
+    condition     = google_compute_region_network_endpoint_group.run[0].network_endpoint_type == "SERVERLESS" && google_compute_region_network_endpoint_group.run[0].cloud_run[0].service == "bnt-dev-run-demo"
+    error_message = "El NEG debe ser serverless y apuntar al servicio de Cloud Run de dev."
+  }
+
+  # Un backend serverless no lleva health check.
+  assert {
+    condition     = module.ilb[0].health_check_id == null
+    error_message = "El backend hacia Cloud Run debe ser de tipo serverless_neg."
+  }
+
+  # Sin certificado ni dominio solo hay listener HTTP (deuda documentada).
+  assert {
+    condition     = keys(module.ilb[0].forwarding_rule_ids) == ["http"]
+    error_message = "Mientras no haya certificado, el balanceador de dev solo debe escuchar en HTTP."
+  }
+}
+
+run "balanceador_sin_cloud_run_se_rechaza" {
+  command = plan
+
+  variables {
+    ilb_enabled = true
+  }
+
+  expect_failures = [var.ilb_enabled]
 }

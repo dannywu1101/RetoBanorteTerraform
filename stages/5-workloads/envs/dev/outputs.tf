@@ -57,3 +57,8 @@ output "run_service_account" {
   description = "Cuenta con la que corre el servicio de Cloud Run (null si está apagado)."
   value       = one(module.run[*].service_account_email)
 }
+
+output "ilb_ip" {
+  description = "IP privada del balanceador interno, puerto 80 (null si está apagado)."
+  value       = one(module.ilb[*].ip_address)
+}
