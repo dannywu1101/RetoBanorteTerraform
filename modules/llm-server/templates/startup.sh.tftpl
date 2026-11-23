@@ -1,0 +1,62 @@
+#!/usr/bin/env bash
+# Arranque del servidor LLM. Corre como root en cada inicio y es idempotente:
+# si Ollama ya está instalado en la versión pedida, solo asegura el servicio y
+# el modelo.
+set -euo pipefail
+
+VERSION="${ollama_version}"
+SHA256="${ollama_sha256}"
+PORT="${port}"
+MARCA=/var/lib/ollama/.version
+
+if ! id ollama >/dev/null 2>&1; then
+  useradd --system --create-home --home-dir /var/lib/ollama --shell /usr/sbin/nologin ollama
+fi
+
+if [ "$(cat "$MARCA" 2>/dev/null || true)" != "$VERSION" ]; then
+  export DEBIAN_FRONTEND=noninteractive
+  apt-get update -q
+  apt-get install -y -q zstd curl ca-certificates
+
+  TMP="$(mktemp -d)"
+  # Se descarga la versión fijada y se verifica su checksum antes de instalar.
+  curl -fsSL --retry 5 -o "$TMP/ollama.tar.zst" \
+    "https://github.com/ollama/ollama/releases/download/v${ollama_version}/ollama-linux-amd64.tar.zst"
+  echo "$SHA256  $TMP/ollama.tar.zst" | sha256sum -c -
+  tar --zstd -xf "$TMP/ollama.tar.zst" -C /usr/local
+  rm -rf "$TMP"
+  echo "$VERSION" > "$MARCA"
+fi
+
+cat > /etc/systemd/system/ollama.service <<UNIT
+[Unit]
+Description=Servidor Ollama
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=ollama
+Group=ollama
+Environment=OLLAMA_HOST=0.0.0.0:$PORT
+Environment=HOME=/var/lib/ollama
+ExecStart=/usr/local/bin/ollama serve
+Restart=always
+RestartSec=5
+NoNewPrivileges=true
+ProtectSystem=full
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+
+systemctl daemon-reload
+systemctl enable --now ollama
+
+# Espera a que el servidor responda (hasta 2 minutos) y descarga el modelo.
+for _ in $(seq 1 60); do
+  if curl -fsS "http://127.0.0.1:$PORT/api/version" >/dev/null 2>&1; then break; fi
+  sleep 2
+done
+
+OLLAMA_HOST="127.0.0.1:$PORT" HOME=/var/lib/ollama /usr/local/bin/ollama pull "${model}"

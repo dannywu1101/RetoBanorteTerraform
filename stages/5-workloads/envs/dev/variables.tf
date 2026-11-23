@@ -64,3 +64,22 @@ variable "deploy_from_pipeline" {
   type        = bool
   default     = true
 }
+
+# Servidor LLM (ADR 0015). Es una VM de 8 vCPU: cuesta mientras existe.
+variable "llm_server_enabled" {
+  description = "Crea la VM del servidor de modelos de lenguaje. false la borra."
+  type        = bool
+  default     = true
+}
+
+variable "llm_model" {
+  description = "Modelo de Ollama que sirve la VM. Cambiarlo recrea la VM."
+  type        = string
+  default     = "llama3.2:3b"
+}
+
+variable "llm_machine_type" {
+  description = "Tipo de máquina del servidor LLM. 4 vCPU es lo que cabe en la cuota del sandbox (CPUS_ALL_REGIONS = 12)."
+  type        = string
+  default     = "e2-standard-4"
+}
