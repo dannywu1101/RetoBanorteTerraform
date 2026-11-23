@@ -79,8 +79,18 @@ Alternativa descartada: una sola aprobación y planear `workloads-prod` después
 de aplicar la red. Es más cómodo, pero el cómputo y la base de prod se
 aplicarían sin que nadie viera su plan.
 
-**Estado:** validado con `actionlint`. La ruta completa (4 aprobaciones de dos
-personas distintas a quien lanza) no se ha ejecutado.
+**Estado:** probado a medias el 23 de noviembre (corrida 45207303782), con la
+red de prod ya creada y `prod` y `workloads-prod` en `TF_ROOTS`:
+
+| Paso | Resultado |
+|---|---|
+| Plan de la red de prod | "No changes" |
+| Aprobación y apply de la red | Saltados, como debe ser sin cambios |
+| Plan de `workloads-prod` | Correcto: 18 por crear. Antes del cambio este plan no se podía calcular en la misma corrida que crea la red |
+| Aprobación de `workloads-prod` | Quedó esperando; la corrida se canceló ahí |
+
+**No probado:** la ruta completa desde cero, con la red creada por el propio
+pipeline y las 4 aprobaciones de dos personas distintas a quien lanza.
 
 ## Alternativas consideradas
 
