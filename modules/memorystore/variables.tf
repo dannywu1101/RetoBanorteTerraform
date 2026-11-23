@@ -80,7 +80,7 @@ variable "kms_key" {
 }
 
 variable "redis_version" {
-  description = "Versión de Redis (formato REDIS_<mayor>_<menor>). TODO: confirmar con la documentación de Memorystore que sigue vigente."
+  description = "Versión de Redis (formato REDIS_<mayor>_<menor>). REDIS_7_2 comprobada en dev el 23 nov 2026."
   type        = string
   default     = "REDIS_7_2"
 

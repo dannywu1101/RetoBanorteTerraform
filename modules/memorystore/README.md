@@ -39,7 +39,7 @@ No modules.
 | <a name="input_network_id"></a> [network\_id](#input\_network\_id) | ID de la VPC del entorno (salida network\_id de 3-networks). La instancia solo tendrá IP privada en esta red. | `string` | n/a | yes |
 | <a name="input_project_id"></a> [project\_id](#input\_project\_id) | Proyecto de la instancia (en sandbox, el mismo de la red). | `string` | n/a | yes |
 | <a name="input_psa_connection"></a> [psa\_connection](#input\_psa\_connection) | Nombre del peering de Private Service Access (salida psa\_connection\_peering de 3-networks). Garantiza que la conexión exista antes de crear la instancia. | `string` | n/a | yes |
-| <a name="input_redis_version"></a> [redis\_version](#input\_redis\_version) | Versión de Redis (formato REDIS\_<mayor>\_<menor>). TODO: confirmar con la documentación de Memorystore que sigue vigente. | `string` | `"REDIS_7_2"` | no |
+| <a name="input_redis_version"></a> [redis\_version](#input\_redis\_version) | Versión de Redis (formato REDIS\_<mayor>\_<menor>). REDIS\_7\_2 comprobada en dev el 23 nov 2026. | `string` | `"REDIS_7_2"` | no |
 | <a name="input_region"></a> [region](#input\_region) | Región de la instancia. | `string` | `"us-central1"` | no |
 
 ## Outputs
