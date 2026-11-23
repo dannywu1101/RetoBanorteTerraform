@@ -34,10 +34,10 @@ Cifras contadas sobre `main` el 23 de noviembre de 2026.
 | Qué | Cuánto |
 |---|---|
 | Módulos de Terraform | 18 |
-| Bloques `run` de `terraform test` | 305 |
-| Decisiones de arquitectura (ADR) | 17 |
+| Bloques `run` de `terraform test` | 306 |
+| Decisiones de arquitectura (ADR) | 20 |
 | Runbooks y evidencias | 11 |
-| Pull requests fusionados | 50 |
+| Pull requests fusionados | 52 |
 | checkov | 541 pasan, 0 fallan, 72 omitidas |
 
 Estado por etapa. "Aplicado" significa desplegado en el sandbox.
@@ -68,6 +68,8 @@ Lo más reciente primero. Todo del 23 de noviembre de 2026 salvo donde se indica
 
 | PR | Qué cambió |
 |---|---|
+| #56 | Pruebas del cableado del balanceador interno: red, subred, subred proxy-only y backend. Comprobadas por mutación |
+| #55 | **ADR 0018 a 0020:** alcance de la Fase 3, Filestore sin desplegar y por qué no hay MIG. Decisiones del equipo, sin respuesta de Banorte |
 | #54 | **Balanceador interno conectado en dev, apagado.** Va delante de Cloud Run con un NEG serverless. Solo HTTP: no hay certificado ni dominio |
 | #52 | **Cloud Run conectado en dev, apagado.** La imagen demo firmada como servicio interno; se enciende con un digest |
 | #51 | **Memorystore conectado en dev, apagado.** Encenderlo es un PR. La contraseña de Redis queda en el estado ([ADR 0017](docs/adr/0017-contrasena-de-redis-en-el-estado.md)) |
@@ -86,7 +88,7 @@ Lo más reciente primero. Todo del 23 de noviembre de 2026 salvo donde se indica
 **En curso**
 
 - **Los tres servicios de la Fase 3 ya están conectados en dev y apagados** (Memorystore, Cloud Run y balanceador interno). **Ninguno se ha aplicado todavía**: solo tienen pruebas con proveedor simulado.
-- **ADR 0018 a 0020** (escritos, aún no en `main`): alcance de la Fase 3, Filestore sin desplegar por costo, y por qué no se construye un MIG. Son decisiones del equipo, sin respuesta de Banorte.
+- **El alcance de la Fase 3 ya está escrito** ([ADR 0018](docs/adr/0018-alcance-de-la-fase-3.md)): Filestore queda como módulo sin desplegar por costo ([0019](docs/adr/0019-filestore-sin-desplegar.md)) y no se construye un MIG ([0020](docs/adr/0020-mig-no-se-construye.md)). Son decisiones del equipo, sin respuesta de Banorte.
 
 **Lo que sigue**
 
@@ -332,7 +334,7 @@ Límites del sandbox (fijos): 12 vCPU y 250 GB de SSD.
 | Red | [0001](docs/adr/0001-peering-vs-ncc.md) hub-and-spoke · [0002](docs/adr/0002-nat-por-spoke.md) NAT por spoke · [0003](docs/adr/0003-rangos-reservados.md) rangos · [0016](docs/adr/0016-borrar-la-red-default.md) red `default` |
 | Sandbox y pipeline | [0004](docs/adr/0004-modo-sandbox.md) modo sandbox · [0006](docs/adr/0006-bootstrap-permanente-y-wif.md) bootstrap y WIF · [0007](docs/adr/0007-pipeline-sin-github-pro.md) pipeline sin GitHub Pro |
 | Llaves y secretos | [0008](docs/adr/0008-llaves-y-secretos.md) CMEK · [0005](docs/adr/0005-secreto-vpn-en-estado.md) clave de la VPN · [0017](docs/adr/0017-contrasena-de-redis-en-el-estado.md) contraseña de Redis |
-| Cómputo y datos | [0009](docs/adr/0009-computo-y-datos.md) GKE y Cloud SQL · [0015](docs/adr/0015-servidor-llm.md) servidor LLM |
+| Cómputo y datos | [0009](docs/adr/0009-computo-y-datos.md) GKE y Cloud SQL · [0015](docs/adr/0015-servidor-llm.md) servidor LLM · [0018](docs/adr/0018-alcance-de-la-fase-3.md) alcance de la Fase 3 · [0019](docs/adr/0019-filestore-sin-desplegar.md) Filestore · [0020](docs/adr/0020-mig-no-se-construye.md) MIG |
 | Imágenes y despliegue | [0011](docs/adr/0011-binary-authorization.md) firma · [0012](docs/adr/0012-artifact-registry-y-build.md) build · [0013](docs/adr/0013-despliegue-por-endpoint-dns.md) despliegue a dev · [0014](docs/adr/0014-gitops-para-prod.md) GitOps para prod |
 | Operación | [0010](docs/adr/0010-observabilidad.md) observabilidad |
 
