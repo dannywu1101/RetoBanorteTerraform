@@ -248,8 +248,13 @@ jobs:
         with:
           version: 1.4.0
 
+      # El paquete recién subido puede tardar unos segundos en ser visible para
+      # la consulta: se reintenta antes de darlo por ausente (igual que la firma).
       - name: Empaquetar y publicar
         id: push
+        env:
+          INTENTOS: "6"
+          ESPERA_SEGUNDOS: "5"
         run: |
           work="$RUNNER_TEMP/paquete"
           mkdir -p "$work"
@@ -257,15 +262,42 @@ jobs:
           if grep -q IMAGE_PLACEHOLDER "$work/demo.yaml"; then echo "::error::No se sustituyó la imagen"; exit 1; fi
           tar -czf "$work/paquete.tar.gz" -C "$work" demo.yaml
 
-          gcloud auth print-access-token | oras login -u oauth2accesstoken --password-stdin "${CONFIG_REPOSITORY%%/*}"
+          # El token va primero a una variable, no por tubería desde gcloud: así
+          # un error de gcloud corta el paso (bash -e) en vez de entregarle a
+          # oras una contraseña vacía.
+          token=$(gcloud auth print-access-token)
+          printf '%s' "$token" | oras login -u oauth2accesstoken --password-stdin "${CONFIG_REPOSITORY%%/*}"
 
           # Las etiquetas son inmutables: cada corrida usa una nueva. Lo que
           # importa para prod es el digest.
           tag="${GITHUB_SHA::12}-${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}"
           ref="$CONFIG_REPOSITORY/$PACKAGE:$tag"
           cd "$work"
-          oras push "$ref" paquete.tar.gz | tee push.log
-          digest=$(oras resolve "$ref")
+          # Sin tubería: un error de oras push corta el paso de inmediato.
+          oras push "$ref" paquete.tar.gz
+
+          # Solo "todavía no aparece" se reintenta. Cualquier otro error de oras
+          # (permisos, red) corta el paso al momento, con su propio mensaje.
+          digest=""
+          for intento in $(seq 1 "$INTENTOS"); do
+            # Aquí hace falta el código de salida de oras para distinguir los
+            # dos casos, así que -e se apaga solo para esta orden.
+            set +e
+            digest=$(oras resolve "$ref" 2> "$RUNNER_TEMP/resolve.err")
+            rc=$?
+            set -e
+            if [ "$rc" -eq 0 ]; then break; fi
+            digest=""
+            if ! grep -qiE 'not found|manifest unknown|name unknown' "$RUNNER_TEMP/resolve.err"; then
+              cat "$RUNNER_TEMP/resolve.err" >&2
+              echo "::error::oras resolve falló con código $rc"
+              exit "$rc"
+            fi
+            if [ "$intento" -lt "$INTENTOS" ]; then
+              echo "Intento $intento de $INTENTOS: el paquete aún no aparece; se espera $ESPERA_SEGUNDOS s"
+              sleep "$ESPERA_SEGUNDOS"
+            fi
+          done
           case "$digest" in
             sha256:*) ;;
             *) echo "::error::No se obtuvo el digest del paquete"; exit 1 ;;
