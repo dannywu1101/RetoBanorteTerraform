@@ -8,6 +8,9 @@ resource "google_project_service" "this" {
     "binaryauthorization.googleapis.com",
     "containeranalysis.googleapis.com",
     "artifactregistry.googleapis.com", # repositorio de imágenes
+    # GitOps (ADR 0014): fleet y Config Sync.
+    "gkehub.googleapis.com",
+    "anthosconfigmanagement.googleapis.com",
   ])
 
   project = var.project_id

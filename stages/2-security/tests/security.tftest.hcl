@@ -159,3 +159,17 @@ run "repositorio_de_imagenes_y_cuenta_de_build" {
     error_message = "Debe habilitarse la API de Artifact Registry."
   }
 }
+
+run "repositorio_de_paquetes_para_gitops" {
+  command = plan
+
+  assert {
+    condition     = module.config_packages.url == "us-central1-docker.pkg.dev/bnt-sandbox-test/bnt-common-config"
+    error_message = "Debe existir el repositorio de paquetes de manifiestos."
+  }
+
+  assert {
+    condition     = contains(keys(google_project_service.this), "gkehub.googleapis.com") && contains(keys(google_project_service.this), "anthosconfigmanagement.googleapis.com")
+    error_message = "Deben habilitarse las APIs de fleet y de Config Sync."
+  }
+}

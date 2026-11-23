@@ -42,3 +42,12 @@ variable "cost_center" {
     error_message = "cost_center debe usar solo minúsculas, dígitos, guiones o guion bajo."
   }
 }
+
+# Digest del paquete de manifiestos que corre prod (lo imprime el workflow
+# Build en su resumen). null = todavía no se ha aprobado ninguno y Config Sync
+# no se configura.
+variable "gitops_package_digest" {
+  description = "Digest (sha256:...) del paquete aprobado para prod. Cambiarlo por pull request es promover a prod."
+  type        = string
+  default     = null
+}

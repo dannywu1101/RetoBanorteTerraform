@@ -132,6 +132,7 @@ variable "apply_sa_roles" {
     "roles/binaryauthorization.policyEditor",   # política de Binary Authorization
     "roles/containeranalysis.admin",            # nota de las firmas y sus permisos
     "roles/artifactregistry.admin",             # repositorio de imágenes y sus permisos
+    "roles/gkehub.admin",                       # fleet y Config Sync (GitOps de prod)
     # 5-workloads
     "roles/container.admin",         # clústeres GKE
     "roles/cloudsql.admin",          # instancias, bases y usuarios IAM
@@ -164,6 +165,7 @@ variable "plan_sa_roles" {
     "roles/binaryauthorization.policyViewer",    # 2-security: política de Binary Authorization
     "roles/containeranalysis.notes.viewer",      # 2-security: nota de las firmas
     "roles/artifactregistry.reader",             # 2-security: repositorio de imágenes
+    "roles/gkehub.viewer",                       # 5-workloads: fleet y Config Sync
     "roles/serviceusage.serviceUsageViewer",
     "roles/container.viewer",     # 5-workloads: GKE
     "roles/cloudsql.viewer",      # 5-workloads: Cloud SQL

@@ -318,3 +318,12 @@ run "cuenta_de_despliegue_sin_llaves_y_solo_desde_main" {
     error_message = "La cuenta de despliegue solo puede desplegar cargas en GKE; no administra clústeres ni IAM."
   }
 }
+
+run "pipeline_puede_administrar_la_fleet" {
+  command = plan
+
+  assert {
+    condition     = contains(keys(google_project_iam_member.apply), "roles/gkehub.admin") && contains(keys(google_project_iam_member.plan), "roles/gkehub.viewer")
+    error_message = "apply debe poder registrar clústeres y configurar Config Sync, y plan leerlo."
+  }
+}

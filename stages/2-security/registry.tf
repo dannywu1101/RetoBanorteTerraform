@@ -23,3 +23,19 @@ module "images" {
   # repositorio.
   depends_on = [module.kms]
 }
+
+# Repositorio de paquetes de manifiestos (ADR 0014). El workflow Build publica
+# aquí lo que cada clúster con GitOps debe correr; Config Sync lo jala por
+# digest. Va separado de las imágenes para dar permisos distintos: los
+# clústeres leen este repositorio con su propia cuenta de solo lectura.
+module "config_packages" {
+  source = "../../modules/artifact-registry"
+
+  project_id    = var.project_id
+  repository_id = "bnt-common-config"
+  kms_key       = module.kms["common-usc1"].key_ids["ar"]
+  writers       = { build = local.build_sa }
+  labels        = merge(local.base_labels, { env = "common" })
+
+  depends_on = [module.kms]
+}
