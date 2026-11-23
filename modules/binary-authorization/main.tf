@@ -133,8 +133,8 @@ resource "google_binary_authorization_policy" "this" {
   depends_on = [google_binary_authorization_attestor.this]
 }
 
-# Quien firma necesita tres permisos: usar la llave, adjuntar la firma a la
-# nota y leer el attestor.
+# Quien firma necesita cuatro permisos: usar la llave, adjuntar la firma a la
+# nota, listar las firmas de la nota (para comprobar la suya) y leer el attestor.
 resource "google_kms_crypto_key_iam_member" "signer" {
   for_each = var.signers
 
@@ -149,6 +149,15 @@ resource "google_container_analysis_note_iam_member" "attacher" {
   project = var.project_id
   note    = google_container_analysis_note.this.name
   role    = "roles/containeranalysis.notes.attacher"
+  member  = each.value
+}
+
+resource "google_container_analysis_note_iam_member" "occurrences_viewer" {
+  for_each = var.signers
+
+  project = var.project_id
+  note    = google_container_analysis_note.this.name
+  role    = "roles/containeranalysis.notes.occurrences.viewer"
   member  = each.value
 }
 

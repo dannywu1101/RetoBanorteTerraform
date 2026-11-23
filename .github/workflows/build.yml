@@ -96,11 +96,14 @@ jobs:
           IMAGE: ${{ steps.push.outputs.image }}
         run: |
           project="${ATTESTOR#projects/}"; project="${project%%/*}"
-          n=$(gcloud container binauthz attestations list \
+          # La salida va a un archivo para que un error de gcloud (p. ej. de
+          # permisos) detenga el paso y no se confunda con "no hay firma".
+          gcloud container binauthz attestations list \
             --project="$project" \
             --artifact-url="$IMAGE" \
             --attestor="$ATTESTOR" \
-            --format='value(name)' | wc -l)
+            --format='value(name)' > "$RUNNER_TEMP/firmas.txt"
+          n=$(grep -c . "$RUNNER_TEMP/firmas.txt" || true)
           if [ "$n" -lt 1 ]; then echo "::error::La imagen no tiene firma"; exit 1; fi
           echo "Firmas encontradas: $n"
 
