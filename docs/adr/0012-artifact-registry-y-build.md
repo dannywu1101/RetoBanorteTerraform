@@ -1,6 +1,6 @@
 # ADR 0012 — Repositorio de imágenes y pipeline de build que firma
 
-- **Estado:** aceptada.
+- **Estado:** aceptada; aplicada en el sandbox y probada de punta a punta en dev (`docs/runbooks/prueba-binary-authorization-2026-11-22.md`).
 - **Fecha:** 2026-11-22
 
 ## Contexto

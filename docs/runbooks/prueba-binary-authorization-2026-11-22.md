@@ -42,7 +42,21 @@ la prueba se abrió solo a una IP `/32` con Terraform y se volvió a cerrar:
 La variable `master_authorized_cidrs` de la raíz de dev solo acepta IP
 individuales (`/32`) y nunca se deja en un tfvars.
 
+## Segunda prueba: imagen firmada contra imagen sin firma
+
+Mismo día, ya con el workflow Build funcionando (ADR 0012). Se desplegaron dos
+imágenes del repositorio `bnt-common-images`, las dos **por digest**:
+
+| Pod | Imagen | ¿Firmada? | Resultado | Auditoría |
+|---|---|---|---|---|
+| `demo-firmada` | `demo@sha256:198b2dc6…` (corrida 3 del Build) | Sí | `Running`; sirvió su página en el puerto 8080 | Sin etiqueta `dry-run` ni veredicto: **admitida** |
+| `demo-sin-firma` | `demo@sha256:d5baa42d…` (corrida 1, falló al firmar) | No | `Running` (dev solo audita) | `dry-run = true`, `denied by attestor`: *No attestations found that were valid and signed by a key trusted by the attestor* |
+
+Entradas del `2026-11-23T03:38:57Z` y `03:38:58Z`. Es la prueba de la cadena
+completa: el pipeline construye y firma, y el clúster distingue lo firmado de
+lo que no lo está. El procedimiento fue el mismo (abrir a una IP `/32`, probar,
+cerrar); al terminar, 0 redes autorizadas y plan "No changes".
+
 ## No se probó
 
-- El bloqueo real (`ENFORCE`): prod no está desplegado.
-- Una imagen firmada: todavía no hay quien firme (deuda del ADR 0011).
+- El bloqueo real (`ENFORCE`): prod no está desplegado. En prod, `demo-sin-firma` habría sido rechazado.
