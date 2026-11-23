@@ -1,6 +1,6 @@
 # ADR 0015 — Servidor de modelos de lenguaje (LLM) privado en dev
 
-- **Estado:** aceptada para dev; aplicada en el sandbox.
+- **Estado:** aceptada para dev; probada en el sandbox el 23 nov y **apagada** después (`llm_server_enabled = false`) para no gastar.
 - **Fecha:** 2026-11-23
 
 ## Contexto
@@ -31,7 +31,7 @@ creada por el módulo `llm-server` desde `5-workloads/dev`.
 | Modelo | `llama3.2:3b` por defecto (variable `llm_model`); se descarga por el Cloud NAT del spoke |
 | Acceso | `http://<IP privada>:11434`, solo desde la red de dev. SSH solo por IAP con OS Login |
 | Firewall | Ninguna regla nueva: la política de dev ya permite el tráfico interno e IAP, y niega qa y prod |
-| Apagado | PR con `llm_server_enabled = false`; el pipeline borra la VM |
+| Encendido y apagado | PR que cambia `llm_server_enabled` (por defecto `false`); el pipeline crea o borra la VM. Encendida tarda unos 5 min en contestar |
 | `0-bootstrap` | La cuenta de apply gana `compute.instanceAdmin.v1` |
 
 GPU: el módulo acepta `gpu_type` y `gpu_count`, valida que la máquina las

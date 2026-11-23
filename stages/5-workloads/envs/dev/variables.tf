@@ -65,11 +65,12 @@ variable "deploy_from_pipeline" {
   default     = true
 }
 
-# Servidor LLM (ADR 0015). Es una VM de 8 vCPU: cuesta mientras existe.
+# Servidor LLM (ADR 0015). Cuesta mientras existe, así que queda apagado;
+# se enciende con un PR que ponga true (unos 5 min hasta que contesta).
 variable "llm_server_enabled" {
   description = "Crea la VM del servidor de modelos de lenguaje. false la borra."
   type        = bool
-  default     = true
+  default     = false
 }
 
 variable "llm_model" {

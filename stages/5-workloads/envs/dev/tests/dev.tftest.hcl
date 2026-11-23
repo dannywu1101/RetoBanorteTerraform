@@ -135,8 +135,21 @@ run "dev_permite_desplegar_desde_el_pipeline" {
   }
 }
 
-run "servidor_llm_privado_y_cifrado" {
+run "servidor_llm_apagado_por_defecto" {
   command = plan
+
+  assert {
+    condition     = length(module.llm) == 0 && output.llm_endpoint == null
+    error_message = "El servidor LLM cuesta: por defecto no debe existir."
+  }
+}
+
+run "servidor_llm_encendido" {
+  command = plan
+
+  variables {
+    llm_server_enabled = true
+  }
 
   assert {
     condition     = length(module.llm) == 1 && module.llm[0].instance_name == "bnt-dev-app-llm"
@@ -149,15 +162,3 @@ run "servidor_llm_privado_y_cifrado" {
   }
 }
 
-run "servidor_llm_se_puede_apagar" {
-  command = plan
-
-  variables {
-    llm_server_enabled = false
-  }
-
-  assert {
-    condition     = length(module.llm) == 0 && output.llm_endpoint == null
-    error_message = "Con llm_server_enabled = false no debe existir la VM."
-  }
-}

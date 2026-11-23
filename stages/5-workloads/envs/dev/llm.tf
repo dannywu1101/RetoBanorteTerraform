@@ -5,8 +5,9 @@
 # Reusa la llave gke de dev: 2-security ya le da permiso al agente de Compute
 # Engine sobre ella, porque cifra los discos de los nodos.
 #
-# Cuesta mientras existe. Se apaga con un PR que ponga llm_server_enabled en
-# false; así el pipeline la borra y no vuelve a crearla.
+# Cuesta mientras existe, por eso llm_server_enabled es false por defecto. Se
+# enciende o se apaga con un PR que cambie ese valor; el pipeline crea o borra
+# la VM.
 
 module "llm" {
   source = "../../../../modules/llm-server"
