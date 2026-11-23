@@ -1,0 +1,114 @@
+# Servicio de Cloud Run interno (paso 4 del Diagrama 3: "sin IP pública,
+# Workload Identity, solo imágenes firmadas").
+#
+# Sin acceso público, en dos capas:
+#   1. Ingreso: solo interno (o interno + balanceador); INGRESS_TRAFFIC_ALL se
+#      rechaza en variables.tf.
+#   2. Invocación: el módulo solo crea google_cloud_run_v2_service_iam_member con
+#      roles/run.invoker para cuentas de servicio y grupos. allUsers y
+#      allAuthenticatedUsers se rechazan, e invoker_iam_disabled queda en false.
+#      Un allUsers puesto fuera de Terraform lo debe frenar la política de
+#      organización de 1-org (que aún no existe).
+#
+# Dependencias que este módulo NO resuelve (las hace otra tarea, en 2-security y
+# 0-bootstrap; sin ellas el apply falla):
+#   - API run.googleapis.com habilitada.
+#   - Llave KMS 'run' por keyring de entorno, en la misma región del servicio.
+#   - Identidad del agente de Cloud Run (service-<n>@serverless-robot-prod) con
+#     roles/cloudkms.cryptoKeyEncrypterDecrypter sobre esa llave.
+#   - Permisos de la cuenta de apply de Terraform: roles/run.admin e
+#     iam.serviceAccountUser sobre la cuenta de este módulo.
+#   - Sin confirmar: roles/compute.networkUser para Direct VPC egress y el rol
+#     que necesita el agente de Cloud Run para evaluar Binary Authorization.
+
+locals {
+  name = "bnt-${var.env}-run-${var.name}"
+}
+
+# Cuenta propia: la de Compute por defecto tiene el rol Editor (CIS 4.1).
+# Sin llaves; la identidad del servicio la aporta Cloud Run.
+resource "google_service_account" "this" {
+  project      = var.project_id
+  account_id   = local.name
+  display_name = "Servicio ${local.name}"
+}
+
+resource "google_project_iam_member" "sa" {
+  for_each = var.service_account_roles
+
+  project = var.project_id
+  role    = each.value
+  member  = "serviceAccount:${google_service_account.this.email}"
+}
+
+resource "google_cloud_run_v2_service" "this" {
+  project  = var.project_id
+  name     = local.name
+  location = var.region
+  labels   = var.labels
+
+  ingress             = var.ingress
+  deletion_protection = var.deletion_protection
+
+  # Nadie llama al servicio sin permiso de IAM (la comprobación nunca se apaga).
+  invoker_iam_disabled = false
+
+  # Solo imágenes firmadas: aplica la política de Binary Authorization del
+  # proyecto (2-security). Esa política bloquea por defecto, así que en Cloud
+  # Run bloquea también en dev (decisión aceptada). Sin variable para apagarlo.
+  binary_authorization {
+    use_default = true
+  }
+
+  template {
+    service_account = google_service_account.this.email
+
+    # Imagen cifrada con llave propia (regla 4).
+    encryption_key = var.kms_key
+
+    scaling {
+      min_instance_count = var.min_instances
+      max_instance_count = var.max_instances
+    }
+
+    # Direct VPC egress: la instancia toma una IP privada de la subred del
+    # entorno, sin conector (que cuesta aunque no haya tráfico). Sin IP pública.
+    vpc_access {
+      egress = var.egress
+
+      network_interfaces {
+        network    = var.network_self_link
+        subnetwork = var.subnet_self_link
+      }
+    }
+
+    containers {
+      image = var.image
+
+      ports {
+        container_port = var.container_port
+      }
+
+      resources {
+        limits = {
+          cpu    = var.cpu
+          memory = var.memory
+        }
+        cpu_idle = true
+      }
+    }
+  }
+
+  depends_on = [google_project_iam_member.sa]
+}
+
+# Único camino para invocar el servicio. for_each sobre el conjunto de miembros.
+resource "google_cloud_run_v2_service_iam_member" "invoker" {
+  for_each = toset(var.invoker_members)
+
+  project  = google_cloud_run_v2_service.this.project
+  location = google_cloud_run_v2_service.this.location
+  name     = google_cloud_run_v2_service.this.name
+  role     = "roles/run.invoker"
+  member   = each.value
+}
