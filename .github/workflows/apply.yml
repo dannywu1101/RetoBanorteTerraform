@@ -1,6 +1,7 @@
 # Despliegue al hacer merge en main (CLAUDE.md §3.6):
 #   security (2-security) → shared → dev → workloads-dev (5-workloads/dev) →
-#   qa → plan de prod y workloads-prod → 2 aprobaciones → apply de ambos.
+#   qa → red de prod (plan → 2 aprobaciones → apply) →
+#   workloads-prod (plan → 2 aprobaciones → apply).
 #
 # Interruptor: no hace nada hasta que la variable del repo PIPELINE_ENABLED sea
 # "true". Así hacer merge de este archivo no toca la infraestructura antes de
@@ -178,60 +179,65 @@ jobs:
       - name: terraform apply
         run: terraform -chdir="$ROOT_DIR" apply -no-color tfplan
 
+  # --- prod: dos etapas, cada una con su plan y sus 2 aprobaciones -----------
+  # 1) red de prod   2) cómputo y datos de prod (workloads-prod)
+  #
+  # Van separadas porque workloads-prod lee las salidas de la red: su plan solo
+  # se puede calcular cuando la red ya existe. Así una sola corrida levanta
+  # prod desde cero, y lo que se aplica sigue siendo exactamente el plan que
+  # los aprobadores vieron.
+  #
+  # Una etapa sin cambios no pide aprobación ni aplica nada.
+
   prod-plan:
     needs: qa
-    if: ${{ !failure() && !cancelled() && vars.PIPELINE_ENABLED == 'true' && (contains(fromJSON(vars.TF_ROOTS || '["shared","dev"]'), 'prod') || contains(fromJSON(vars.TF_ROOTS || '["shared","dev"]'), 'workloads-prod')) }}
+    if: ${{ !failure() && !cancelled() && vars.PIPELINE_ENABLED == 'true' && contains(fromJSON(vars.TF_ROOTS || '["shared","dev"]'), 'prod') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
       contents: read
       id-token: write
+    outputs:
+      changes: ${{ steps.plan.outputs.changes }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      - name: Preparar prod
-        if: contains(fromJSON(vars.TF_ROOTS || '["shared","dev"]'), 'prod')
-        uses: ./.github/actions/terraform-init
+      - uses: ./.github/actions/terraform-init
         with:
           root: prod
           service_account: ${{ vars.GCP_APPLY_SA }}
           workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
           state_bucket: ${{ vars.TF_STATE_BUCKET }}
           terraform_version: ${{ env.TF_VERSION }}
-      - name: Plan de prod
-        if: contains(fromJSON(vars.TF_ROOTS || '["shared","dev"]'), 'prod')
+      # -detailed-exitcode: 0 = sin cambios, 1 = error, 2 = hay cambios.
+      - name: Plan de la red de prod
+        id: plan
         run: |
-          set -o pipefail
-          terraform -chdir="$ROOT_DIR" plan -no-color -out=tfplan | tee plan.txt
-          { echo '### Plan de prod (pendiente de 2 aprobaciones)'; echo '```'; tail -c 30000 plan.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
-          mkdir -p "$RUNNER_TEMP/planes" && cp "$ROOT_DIR/tfplan" "$RUNNER_TEMP/planes/prod.tfplan"
-      - name: Preparar workloads-prod
-        if: contains(fromJSON(vars.TF_ROOTS || '["shared","dev"]'), 'workloads-prod')
-        uses: ./.github/actions/terraform-init
-        with:
-          root: workloads-prod
-          service_account: ${{ vars.GCP_APPLY_SA }}
-          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
-          state_bucket: ${{ vars.TF_STATE_BUCKET }}
-          terraform_version: ${{ env.TF_VERSION }}
-      - name: Plan de workloads-prod
-        if: contains(fromJSON(vars.TF_ROOTS || '["shared","dev"]'), 'workloads-prod')
-        run: |
-          set -o pipefail
-          terraform -chdir="$ROOT_DIR" plan -no-color -out=tfplan | tee plan.txt
-          { echo '### Plan de workloads-prod (pendiente de 2 aprobaciones)'; echo '```'; tail -c 30000 plan.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
-          mkdir -p "$RUNNER_TEMP/planes" && cp "$ROOT_DIR/tfplan" "$RUNNER_TEMP/planes/workloads-prod.tfplan"
+          set +e
+          terraform -chdir="$ROOT_DIR" plan -no-color -detailed-exitcode -out=tfplan > plan.txt 2>&1
+          rc=$?
+          set -e
+          cat plan.txt
+          if [ "$rc" -eq 1 ]; then exit 1; fi
+          { echo '### Plan de la red de prod'; echo '```'; tail -c 30000 plan.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$rc" -eq 2 ]; then
+            mkdir -p "$RUNNER_TEMP/planes" && cp "$ROOT_DIR/tfplan" "$RUNNER_TEMP/planes/prod.tfplan"
+            echo "changes=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "changes=false" >> "$GITHUB_OUTPUT"
+          fi
       # Los planes guardados pueden contener valores sensibles en claro (ADR 0005
       # y 0007): se guardan solo 1 día y solo para aplicar exactamente lo aprobado.
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: steps.plan.outputs.changes == 'true'
         with:
-          name: tfplans-prod
+          name: tfplan-prod
           path: ${{ runner.temp }}/planes
           retention-days: 1
           if-no-files-found: error
 
   prod-approval:
     needs: prod-plan
-    if: ${{ !failure() && !cancelled() && needs.prod-plan.result == 'success' }}
+    if: ${{ !failure() && !cancelled() && needs.prod-plan.outputs.changes == 'true' }}
     runs-on: ubuntu-latest
     # Mientras espera consume minutos de Actions; si nadie aprueba en 60 minutos
     # el despliegue a prod se cancela.
@@ -245,8 +251,8 @@ jobs:
           approvers: ${{ vars.PROD_APPROVERS }}
           minimum-approvals: 2
           exclude-workflow-initiator-as-approver: true
-          issue-title: "Aprobar despliegue a prod (${{ github.sha }})"
-          issue-body: "Revisa los planes de prod en el resumen del workflow y comenta approve o deny. Se necesitan 2 aprobaciones."
+          issue-title: "Aprobar la red de prod (${{ github.sha }})"
+          issue-body: "Etapa 1 de 2. Revisa el plan de la red de prod en el resumen del workflow y comenta approve o deny. Se necesitan 2 aprobaciones."
 
   prod-apply:
     needs: [prod-plan, prod-approval]
@@ -260,25 +266,98 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
-          name: tfplans-prod
+          name: tfplan-prod
           path: ${{ runner.temp }}/planes
-      - name: Preparar prod
-        if: contains(fromJSON(vars.TF_ROOTS || '["shared","dev"]'), 'prod')
-        uses: ./.github/actions/terraform-init
+      - uses: ./.github/actions/terraform-init
         with:
           root: prod
           service_account: ${{ vars.GCP_APPLY_SA }}
           workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
           state_bucket: ${{ vars.TF_STATE_BUCKET }}
           terraform_version: ${{ env.TF_VERSION }}
-      - name: Apply de prod (plan aprobado)
-        if: contains(fromJSON(vars.TF_ROOTS || '["shared","dev"]'), 'prod')
+      - name: Apply de la red de prod (plan aprobado)
         run: |
           cp "$RUNNER_TEMP/planes/prod.tfplan" "$ROOT_DIR/tfplan"
           terraform -chdir="$ROOT_DIR" apply -no-color tfplan
-      - name: Preparar workloads-prod
-        if: contains(fromJSON(vars.TF_ROOTS || '["shared","dev"]'), 'workloads-prod')
-        uses: ./.github/actions/terraform-init
+
+  # Corre después de la red de prod: si esa etapa aplicó, ya existe; si no
+  # tenía cambios o prod no está en TF_ROOTS, se saltó y se sigue. Si la
+  # aprobación de la red se negó o venció, esta etapa no corre.
+  workloads-prod-plan:
+    needs: [qa, prod-plan, prod-approval, prod-apply]
+    if: ${{ !failure() && !cancelled() && vars.PIPELINE_ENABLED == 'true' && contains(fromJSON(vars.TF_ROOTS || '["shared","dev"]'), 'workloads-prod') && contains(fromJSON('["success","skipped"]'), needs.prod-approval.result) && contains(fromJSON('["success","skipped"]'), needs.prod-apply.result) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      id-token: write
+    outputs:
+      changes: ${{ steps.plan.outputs.changes }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: ./.github/actions/terraform-init
+        with:
+          root: workloads-prod
+          service_account: ${{ vars.GCP_APPLY_SA }}
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          state_bucket: ${{ vars.TF_STATE_BUCKET }}
+          terraform_version: ${{ env.TF_VERSION }}
+      - name: Plan de workloads-prod
+        id: plan
+        run: |
+          set +e
+          terraform -chdir="$ROOT_DIR" plan -no-color -detailed-exitcode -out=tfplan > plan.txt 2>&1
+          rc=$?
+          set -e
+          cat plan.txt
+          if [ "$rc" -eq 1 ]; then exit 1; fi
+          { echo '### Plan de workloads-prod'; echo '```'; tail -c 30000 plan.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$rc" -eq 2 ]; then
+            mkdir -p "$RUNNER_TEMP/planes" && cp "$ROOT_DIR/tfplan" "$RUNNER_TEMP/planes/workloads-prod.tfplan"
+            echo "changes=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "changes=false" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: steps.plan.outputs.changes == 'true'
+        with:
+          name: tfplan-workloads-prod
+          path: ${{ runner.temp }}/planes
+          retention-days: 1
+          if-no-files-found: error
+
+  workloads-prod-approval:
+    needs: workloads-prod-plan
+    if: ${{ !failure() && !cancelled() && needs.workloads-prod-plan.outputs.changes == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      issues: write
+    steps:
+      - uses: trstringer/manual-approval@fa642940caf8412403569b28b2db4a1df08a83a3 # v1
+        with:
+          secret: ${{ github.token }}
+          approvers: ${{ vars.PROD_APPROVERS }}
+          minimum-approvals: 2
+          exclude-workflow-initiator-as-approver: true
+          issue-title: "Aprobar cómputo y datos de prod (${{ github.sha }})"
+          issue-body: "Etapa 2 de 2. Revisa el plan de workloads-prod en el resumen del workflow y comenta approve o deny. Se necesitan 2 aprobaciones."
+
+  workloads-prod-apply:
+    needs: [workloads-prod-plan, workloads-prod-approval]
+    if: ${{ !failure() && !cancelled() && needs.workloads-prod-approval.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: tfplan-workloads-prod
+          path: ${{ runner.temp }}/planes
+      - uses: ./.github/actions/terraform-init
         with:
           root: workloads-prod
           service_account: ${{ vars.GCP_APPLY_SA }}
@@ -286,7 +365,6 @@ jobs:
           state_bucket: ${{ vars.TF_STATE_BUCKET }}
           terraform_version: ${{ env.TF_VERSION }}
       - name: Apply de workloads-prod (plan aprobado)
-        if: contains(fromJSON(vars.TF_ROOTS || '["shared","dev"]'), 'workloads-prod')
         run: |
           cp "$RUNNER_TEMP/planes/workloads-prod.tfplan" "$ROOT_DIR/tfplan"
           terraform -chdir="$ROOT_DIR" apply -no-color tfplan

@@ -82,7 +82,7 @@ Por esto prod se midió en local y no por el pipeline.
 1. **Orden de los planes.** El job `prod-plan` planea la red de prod y `workloads-prod` juntos, antes de aplicar la red. Con la red sin crear, su estado no tiene salidas y el plan de `workloads-prod` falla al buscar la subred. Hoy harían falta dos corridas: una para la red y otra para el cómputo.
 2. **Aprobaciones.** El paso de aprobación excluye a quien lanza la corrida. Con 3 aprobadores, los otros 2 tienen que aprobar, y serían 4 aprobaciones para las dos corridas.
 
-Arreglarlo cambia el flujo de aprobación de prod (ADR 0007): queda como deuda.
+Corregido después de esta medición: prod pasa por el pipeline en dos etapas, cada una con su plan y sus aprobaciones (ADR 0007, "Cambio del 23 de noviembre"). El punto 2 sigue igual a propósito: quien lanza no aprueba. Falta repetir la medición con prod por el pipeline.
 
 ## Qué falta para "todo desde cero con un solo pipeline"
 
