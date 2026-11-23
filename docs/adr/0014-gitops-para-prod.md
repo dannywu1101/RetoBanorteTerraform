@@ -1,6 +1,6 @@
 # ADR 0014 — GitOps para prod: el clúster jala sus manifiestos con Config Sync
 
-- **Estado:** aceptada por el equipo; **probada a medias contra un clúster real** (22 nov 2026): el módulo se aplica y Config Sync se instala y arranca, pero no se llegó a ver el paquete aplicado por falta de cuota. Pendiente del visto bueno de Banorte.
+- **Estado:** aceptada por el equipo; **probada contra un clúster real de prod** (23 nov 2026): Config Sync aplicó el paquete y una imagen sin firma fue bloqueada. Aplicada con Terraform local; falta hacerlo por el pipeline con sus aprobaciones. Pendiente del visto bueno de Banorte.
 - **Fecha:** 2026-11-22
 
 ## Contexto
@@ -48,8 +48,10 @@ Build firma la imagen
 
 | Riesgo o deuda | Motivo |
 |---|---|
-| **Falta ver el paquete aplicado** | Ver "Prueba del 22 de noviembre". Hay que repetirla con más cuota |
-| El tipo de autenticación puede necesitar ajuste | Se usa `gcpserviceaccount`, que la instalación por fleet admite; la documentación de Google prefiere `k8sserviceaccount`, pero no lo lista para paquetes OCI instalados por fleet. Se sabrá al probar |
+| ~~Falta ver el paquete aplicado~~ | Visto el 23 de noviembre (ver "Prueba del 23 de noviembre") |
+| Falta promover por el pipeline | La prueba se aplicó en local. El pull request que cambia el digest, con sus 2 aprobaciones, no se ha ejecutado |
+| Falta probar una actualización | Cambiar de un digest a otro en un clúster ya sincronizado |
+| ~~El tipo de autenticación puede necesitar ajuste~~ | `gcpserviceaccount` funcionó en la prueba del 23 de noviembre: el reconciliador bajó el paquete por Workload Identity |
 | Costo de Config Sync sin confirmar | No se encontró la página de precios; revisar antes de dejarlo encendido |
 | La función Config Sync es una por proyecto | En sandbox todos los entornos comparten proyecto: solo prod la crea (`create_feature`) |
 | El paquete no va firmado | Lo que se firma es la imagen; el paquete se fija por digest y solo entra por pull request |
@@ -83,3 +85,28 @@ Al destruir:
 
 - El clúster de prod tiene `deletion_protection = true`; hubo que aplicar con `-var=deletion_protection=false` antes de `terraform destroy`.
 - Quedaron 3 recursos de la red de prod (la VPC vacía, el rango y la conexión de Private Service Access): Google no libera esa conexión hasta horas después de borrar Cloud SQL. No cuestan. Se terminan con `terraform destroy` en `stages/3-networks/envs/prod`.
+
+## Prueba del 23 de noviembre de 2026 (completa)
+
+Evidencia: `docs/runbooks/prueba-gitops-prod-2026-11-23.md`. Prod se levantó
+otra vez sin Cloud SQL, con Terraform local.
+
+| Paso | Resultado |
+|---|---|
+| Red de prod | ✅ 21 recursos en 1 min 1 s (3 ya existían) |
+| Clúster + módulo `config-sync` | ✅ 13 recursos en 4 min 58 s |
+| Pods de Config Sync | ✅ 6 de 6 listos, unos 6 min después del apply |
+| `root-reconciler` | ✅ `Running`; esta vez cupo en un solo nodo |
+| Paquete aplicado en el clúster | ✅ `Sync Completed`; el pod `demo` corre con la imagen firmada, unos 10 min después de empezar |
+| Bloqueo real de una imagen sin firma (`ENFORCE`) | ✅ rechazada por Binary Authorization, por etiqueta y por digest |
+| Cambio a mano sobre lo gestionado | Borrar el `Service`: rechazado por el webhook. Escalar el `Deployment` a 0: aceptado y revertido en menos de 20 s |
+
+**Por qué cupo:** la cuota `SSD_TOTAL_GB` sigue en 250 GB (el aumento no está
+aplicado), pero dev estaba sin cargas y con 0 nodos. Con dev con cargas y prod
+a la vez sigue sin caber.
+
+Al destruir: clúster, Config Sync y membresía de la fleet borrados (13
+recursos, 6 min 4 s, tras quitar `deletion_protection`). Quedaron los mismos 3
+recursos de la red de prod (VPC vacía, rango y conexión de Private Service
+Access), que Google no libera hasta horas después de borrar un Cloud SQL. Se
+terminan con `terraform destroy` en `stages/3-networks/envs/prod`.
