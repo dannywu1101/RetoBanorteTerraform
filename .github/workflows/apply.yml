@@ -188,6 +188,11 @@ jobs:
   # los aprobadores vieron.
   #
   # Una etapa sin cambios no pide aprobación ni aplica nada.
+  #
+  # Por defecto: 2 aprobaciones y quien lanza la corrida no cuenta. Solo para
+  # mediciones y simulacros en el sandbox se puede relajar con dos variables
+  # del repo (ADR 0007): PROD_MIN_APPROVALS (p. ej. "1") y
+  # PROD_ALLOW_SELF_APPROVAL ("true"). Al terminar se borran las dos.
 
   prod-plan:
     needs: qa
@@ -249,10 +254,10 @@ jobs:
         with:
           secret: ${{ github.token }}
           approvers: ${{ vars.PROD_APPROVERS }}
-          minimum-approvals: 2
-          exclude-workflow-initiator-as-approver: true
+          minimum-approvals: ${{ vars.PROD_MIN_APPROVALS || '2' }}
+          exclude-workflow-initiator-as-approver: ${{ vars.PROD_ALLOW_SELF_APPROVAL != 'true' }}
           issue-title: "Aprobar la red de prod (${{ github.sha }})"
-          issue-body: "Etapa 1 de 2. Revisa el plan de la red de prod en el resumen del workflow y comenta approve o deny. Se necesitan 2 aprobaciones."
+          issue-body: "Etapa 1 de 2. Revisa el plan de la red de prod en el resumen del workflow y comenta approve o deny. Aprobaciones necesarias: ${{ vars.PROD_MIN_APPROVALS || '2' }}."
 
   prod-apply:
     needs: [prod-plan, prod-approval]
@@ -338,10 +343,10 @@ jobs:
         with:
           secret: ${{ github.token }}
           approvers: ${{ vars.PROD_APPROVERS }}
-          minimum-approvals: 2
-          exclude-workflow-initiator-as-approver: true
+          minimum-approvals: ${{ vars.PROD_MIN_APPROVALS || '2' }}
+          exclude-workflow-initiator-as-approver: ${{ vars.PROD_ALLOW_SELF_APPROVAL != 'true' }}
           issue-title: "Aprobar cómputo y datos de prod (${{ github.sha }})"
-          issue-body: "Etapa 2 de 2. Revisa el plan de workloads-prod en el resumen del workflow y comenta approve o deny. Se necesitan 2 aprobaciones."
+          issue-body: "Etapa 2 de 2. Revisa el plan de workloads-prod en el resumen del workflow y comenta approve o deny. Aprobaciones necesarias: ${{ vars.PROD_MIN_APPROVALS || '2' }}."
 
   workloads-prod-apply:
     needs: [workloads-prod-plan, workloads-prod-approval]
