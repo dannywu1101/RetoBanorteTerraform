@@ -58,6 +58,7 @@ No modules.
 | [google_container_analysis_note_iam_member.attacher](https://registry.terraform.io/providers/hashicorp/google/latest/docs/resources/container_analysis_note_iam_member) | resource |
 | [google_kms_crypto_key.signer](https://registry.terraform.io/providers/hashicorp/google/latest/docs/resources/kms_crypto_key) | resource |
 | [google_kms_crypto_key_iam_member.signer](https://registry.terraform.io/providers/hashicorp/google/latest/docs/resources/kms_crypto_key_iam_member) | resource |
+| [google_kms_crypto_key_version.extra](https://registry.terraform.io/providers/hashicorp/google/latest/docs/resources/kms_crypto_key_version) | resource |
 | [google_kms_crypto_key_version.signer](https://registry.terraform.io/providers/hashicorp/google/latest/docs/data-sources/kms_crypto_key_version) | data source |
 
 ## Inputs
@@ -71,6 +72,7 @@ No modules.
 | <a name="input_project_id"></a> [project\_id](#input\_project\_id) | Proyecto cuya política de Binary Authorization se administra (hay una sola por proyecto). | `string` | n/a | yes |
 | <a name="input_signers"></a> [signers](#input\_signers) | Quién puede firmar imágenes: alias => miembro IAM. El alias es fijo para que el plan funcione aunque el email aún no se conozca. | `map(string)` | `{}` | no |
 | <a name="input_signing_key_name"></a> [signing\_key\_name](#input\_signing\_key\_name) | Nombre de la llave de firma. Las llaves de KMS no se pueden borrar ni renombrar. | `string` | `"image-signing"` | no |
+| <a name="input_signing_key_versions"></a> [signing\_key\_versions](#input\_signing\_key\_versions) | Versiones de la llave de firma que el attestor acepta. Normalmente una; durante una rotación, la vieja y la nueva (docs/runbooks/rotar-llave-firma.md). | `list(number)` | <pre>[<br/>  1<br/>]</pre> | no |
 
 ## Outputs
 
@@ -80,5 +82,6 @@ No modules.
 | <a name="output_attestor_name"></a> [attestor\_name](#output\_attestor\_name) | Nombre del attestor. |
 | <a name="output_note_name"></a> [note\_name](#output\_note\_name) | Nota de Container Analysis donde se guardan las firmas. |
 | <a name="output_signing_key_id"></a> [signing\_key\_id](#output\_signing\_key\_id) | ID de la llave de firma. |
-| <a name="output_signing_key_version"></a> [signing\_key\_version](#output\_signing\_key\_version) | Versión de la llave con la que se firma (la que el attestor reconoce). |
+| <a name="output_signing_key_version"></a> [signing\_key\_version](#output\_signing\_key\_version) | Versión más nueva de la llave: con ella se firma. |
+| <a name="output_trusted_key_versions"></a> [trusted\_key\_versions](#output\_trusted\_key\_versions) | Versiones de la llave que el attestor acepta. |
 <!-- END_TF_DOCS -->

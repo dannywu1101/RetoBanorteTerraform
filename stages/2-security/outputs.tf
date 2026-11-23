@@ -24,3 +24,8 @@ output "binauthz_signing_key_version" {
   description = "Versión de la llave de KMS con la que se firman las imágenes."
   value       = module.binary_authorization.signing_key_version
 }
+
+output "binauthz_trusted_key_versions" {
+  description = "Versiones de la llave de firma que el attestor acepta."
+  value       = module.binary_authorization.trusted_key_versions
+}

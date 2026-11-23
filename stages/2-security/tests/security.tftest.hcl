@@ -116,6 +116,11 @@ run "binary_authorization_dev_en_auditoria_y_el_resto_bloquea" {
   }
 
   assert {
+    condition     = module.binary_authorization.trusted_key_versions == tolist([1])
+    error_message = "Fuera de una rotación el attestor debe aceptar una sola versión de la llave."
+  }
+
+  assert {
     condition     = module.binary_authorization.attestor_name == "bnt-common-build-attestor"
     error_message = "Debe existir el attestor que verifica las firmas."
   }

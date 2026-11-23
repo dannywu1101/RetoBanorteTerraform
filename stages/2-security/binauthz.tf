@@ -9,16 +9,22 @@ locals {
   binauthz_cluster_rules = {
     "us-central1.bnt-dev-app-gke" = "DRYRUN"
   }
+
+  # Versiones de la llave de firma que el attestor acepta. Rotar es cambiar
+  # esta lista por pull request: [1] -> [1, 2] -> [2]
+  # (docs/runbooks/rotar-llave-firma.md).
+  binauthz_key_versions = [1]
 }
 
 module "binary_authorization" {
   source = "../../modules/binary-authorization"
 
-  project_id    = var.project_id
-  keyring_id    = module.kms["common-usc1"].keyring_id
-  cluster_rules = local.binauthz_cluster_rules
-  signers       = var.image_signers
-  labels        = merge(local.base_labels, { env = "common" })
+  project_id           = var.project_id
+  keyring_id           = module.kms["common-usc1"].keyring_id
+  cluster_rules        = local.binauthz_cluster_rules
+  signing_key_versions = local.binauthz_key_versions
+  signers              = var.image_signers
+  labels               = merge(local.base_labels, { env = "common" })
 
   depends_on = [google_project_service.this]
 }
