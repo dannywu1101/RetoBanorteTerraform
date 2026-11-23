@@ -1,0 +1,54 @@
+<!-- BEGIN_TF_DOCS -->
+## Requirements
+
+| Name | Version |
+| ---- | ------- |
+| <a name="requirement_terraform"></a> [terraform](#requirement\_terraform) | >= 1.9 |
+| <a name="requirement_google"></a> [google](#requirement\_google) | ~> 6.0 |
+
+## Providers
+
+| Name | Version |
+| ---- | ------- |
+| <a name="provider_google"></a> [google](#provider\_google) | 6.50.0 |
+| <a name="provider_terraform"></a> [terraform](#provider\_terraform) | n/a |
+
+## Modules
+
+No modules.
+
+## Resources
+
+| Name | Type |
+| ---- | ---- |
+| [google_redis_instance.this](https://registry.terraform.io/providers/hashicorp/google/latest/docs/resources/redis_instance) | resource |
+| [terraform_data.psa](https://registry.terraform.io/providers/hashicorp/terraform/latest/docs/resources/data) | resource |
+
+## Inputs
+
+| Name | Description | Type | Default | Required |
+| ---- | ----------- | ---- | ------- | :------: |
+| <a name="input_auth_enabled"></a> [auth\_enabled](#input\_auth\_enabled) | Activa AUTH (contraseña). La contraseña generada queda en el estado de Terraform y el módulo no la expone; ver el TODO de ADR en main.tf. | `bool` | `true` | no |
+| <a name="input_env"></a> [env](#input\_env) | Entorno: dev, qa o prod. | `string` | n/a | yes |
+| <a name="input_high_availability"></a> [high\_availability](#input\_high\_availability) | true = STANDARD\_HA, con réplica en otra zona y failover automático (prod). false = BASIC, instancia única (dev). | `bool` | `false` | no |
+| <a name="input_kms_key"></a> [kms\_key](#input\_kms\_key) | Llave KMS de la instancia, en la misma región que ella (futura salida kms\_keys["<env>-usc1"]["redis"] de 2-security). | `string` | n/a | yes |
+| <a name="input_labels"></a> [labels](#input\_labels) | Etiquetas obligatorias de Banorte. | `map(string)` | n/a | yes |
+| <a name="input_maintenance_window"></a> [maintenance\_window](#input\_maintenance\_window) | Ventana semanal de mantenimiento (hora en UTC). Por defecto, domingo 09:00 UTC (03:00 en Ciudad de México), igual que cloud-sql. | <pre>object({<br/>    day  = string<br/>    hour = number<br/>  })</pre> | <pre>{<br/>  "day": "SUNDAY",<br/>  "hour": 9<br/>}</pre> | no |
+| <a name="input_memory_size_gb"></a> [memory\_size\_gb](#input\_memory\_size\_gb) | Memoria de la instancia en GB. 1 GB para dev (barato). | `number` | `1` | no |
+| <a name="input_name_suffix"></a> [name\_suffix](#input\_name\_suffix) | Sufijo opcional del nombre de la instancia (bnt-<env>-app-redis-<sufijo>). Vacío = nombre de la convención. | `string` | `""` | no |
+| <a name="input_network_id"></a> [network\_id](#input\_network\_id) | ID de la VPC del entorno (salida network\_id de 3-networks). La instancia solo tendrá IP privada en esta red. | `string` | n/a | yes |
+| <a name="input_project_id"></a> [project\_id](#input\_project\_id) | Proyecto de la instancia (en sandbox, el mismo de la red). | `string` | n/a | yes |
+| <a name="input_psa_connection"></a> [psa\_connection](#input\_psa\_connection) | Nombre del peering de Private Service Access (salida psa\_connection\_peering de 3-networks). Garantiza que la conexión exista antes de crear la instancia. | `string` | n/a | yes |
+| <a name="input_redis_version"></a> [redis\_version](#input\_redis\_version) | Versión de Redis (formato REDIS\_<mayor>\_<menor>). TODO: confirmar con la documentación de Memorystore que sigue vigente. | `string` | `"REDIS_7_2"` | no |
+| <a name="input_region"></a> [region](#input\_region) | Región de la instancia. | `string` | `"us-central1"` | no |
+
+## Outputs
+
+| Name | Description |
+| ---- | ----------- |
+| <a name="output_host"></a> [host](#output\_host) | IP privada del endpoint principal. |
+| <a name="output_id"></a> [id](#output\_id) | ID completo de la instancia de Redis. |
+| <a name="output_name"></a> [name](#output\_name) | Nombre de la instancia (bnt-<entorno>-app-redis[-sufijo]). |
+| <a name="output_port"></a> [port](#output\_port) | Puerto del endpoint principal. |
+| <a name="output_server_ca_certs"></a> [server\_ca\_certs](#output\_server\_ca\_certs) | Certificados de la CA de la instancia, para validar TLS desde los clientes (son públicos). |
+<!-- END_TF_DOCS -->
