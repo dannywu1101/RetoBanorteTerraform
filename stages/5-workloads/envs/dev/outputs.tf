@@ -32,3 +32,18 @@ output "llm_instance" {
   description = "Nombre de la VM del servidor LLM (null si está apagado)."
   value       = one(module.llm[*].instance_name)
 }
+
+output "redis_host" {
+  description = "IP privada de Redis (null si está apagado). La contraseña no se expone: ver ADR 0017."
+  value       = one(module.redis[*].host)
+}
+
+output "redis_port" {
+  description = "Puerto de Redis (null si está apagado). Con TLS se espera el 6378; sin comprobar hasta aplicar."
+  value       = one(module.redis[*].port)
+}
+
+output "redis_server_ca_certs" {
+  description = "Certificados de la CA de Redis, para que el cliente valide TLS (son públicos; null si está apagado)."
+  value       = one(module.redis[*].server_ca_certs)
+}

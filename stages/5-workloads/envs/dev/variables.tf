@@ -84,3 +84,10 @@ variable "llm_machine_type" {
   type        = string
   default     = "e2-standard-4"
 }
+
+# Memorystore (ADR 0017). Cuesta mientras existe.
+variable "redis_enabled" {
+  description = "Crea la instancia de Redis (Memorystore) de dev. false la borra."
+  type        = bool
+  default     = false
+}
