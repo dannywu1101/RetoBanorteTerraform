@@ -51,7 +51,7 @@ variable "image" {
 }
 
 variable "kms_key" {
-  description = "Llave KMS que cifra la imagen del servicio (llave 'run' del keyring del entorno en 2-security; TODO: aún no existe)."
+  description = "Llave KMS que cifra la imagen del servicio (llave 'run' del keyring del entorno en 2-security)."
   type        = string
 
   validation {

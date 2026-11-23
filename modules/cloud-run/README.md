@@ -37,7 +37,7 @@ No modules.
 | <a name="input_image"></a> [image](#input\_image) | Imagen de Artifact Registry por digest: <región>-docker.pkg.dev/<proyecto>/<repositorio>/<imagen>@sha256:<digest>. Solo valida la forma, no que exista ni que esté firmada. | `string` | n/a | yes |
 | <a name="input_ingress"></a> [ingress](#input\_ingress) | Quién puede llegar al servicio: INGRESS\_TRAFFIC\_INTERNAL\_ONLY (solo la red del proyecto) o INGRESS\_TRAFFIC\_INTERNAL\_LOAD\_BALANCER (además, un balanceador interno). | `string` | `"INGRESS_TRAFFIC_INTERNAL_ONLY"` | no |
 | <a name="input_invoker_members"></a> [invoker\_members](#input\_invoker\_members) | Quién puede invocar el servicio: cuentas de servicio (serviceAccount:...) o grupos (group:...). Vacío = nadie puede llamarlo. Nunca allUsers, allAuthenticatedUsers ni personas. | `list(string)` | `[]` | no |
-| <a name="input_kms_key"></a> [kms\_key](#input\_kms\_key) | Llave KMS que cifra la imagen del servicio (llave 'run' del keyring del entorno en 2-security; TODO: aún no existe). | `string` | n/a | yes |
+| <a name="input_kms_key"></a> [kms\_key](#input\_kms\_key) | Llave KMS que cifra la imagen del servicio (llave 'run' del keyring del entorno en 2-security). | `string` | n/a | yes |
 | <a name="input_labels"></a> [labels](#input\_labels) | Etiquetas obligatorias de Banorte. | `map(string)` | n/a | yes |
 | <a name="input_max_instances"></a> [max\_instances](#input\_max\_instances) | Instancias máximas. | `number` | `2` | no |
 | <a name="input_memory"></a> [memory](#input\_memory) | Límite de memoria del contenedor (p. ej. 512Mi o 1Gi). | `string` | `"512Mi"` | no |
@@ -54,6 +54,9 @@ No modules.
 | Name | Description |
 | ---- | ----------- |
 | <a name="output_id"></a> [id](#output\_id) | ID del servicio de Cloud Run. |
+| <a name="output_image"></a> [image](#output\_image) | Imagen que corre el servicio, por digest. |
+| <a name="output_invokers"></a> [invokers](#output\_invokers) | Quién puede invocar el servicio. |
+| <a name="output_kms_key"></a> [kms\_key](#output\_kms\_key) | Llave KMS que cifra la imagen del servicio. |
 | <a name="output_latest_ready_revision"></a> [latest\_ready\_revision](#output\_latest\_ready\_revision) | Última revisión lista del servicio. |
 | <a name="output_name"></a> [name](#output\_name) | Nombre del servicio (bnt-<entorno>-run-<nombre>). |
 | <a name="output_service_account_email"></a> [service\_account\_email](#output\_service\_account\_email) | Correo de la cuenta de servicio del servicio, para darle permisos sobre otros recursos. |
