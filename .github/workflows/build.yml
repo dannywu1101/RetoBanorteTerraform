@@ -1,0 +1,119 @@
+# Build: construye la imagen de app/demo, la sube a Artifact Registry y la
+# firma para Binary Authorization (ADR 0012).
+#
+#   construir -> subir -> tomar el digest -> firmar -> comprobar la firma
+#
+# NO despliega: el plano de control de GKE no acepta conexiones desde internet
+# (ADR 0009), así que GitHub no puede usar kubectl. El resultado es una imagen
+# firmada, referida por digest, lista para desplegar.
+#
+# Usa la cuenta bnt-common-build por Workload Identity (sin llaves). GCP solo
+# acepta esa cuenta desde main y si lo disparó alguien de apply_actors.
+name: Build
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "app/**"
+      - ".github/workflows/build.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-imagen
+  cancel-in-progress: false
+
+env:
+  IMAGE_NAME: demo
+  CONTEXT: app/demo
+
+jobs:
+  build:
+    name: construir y firmar
+    if: vars.PIPELINE_ENABLED == 'true' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write # Workload Identity
+    env:
+      REPOSITORY: ${{ vars.IMAGE_REPOSITORY }}        # salida image_repository_url de 2-security
+      ATTESTOR: ${{ vars.BINAUTHZ_ATTESTOR }}         # salida binauthz_attestor_id
+      KEY_VERSION: ${{ vars.BINAUTHZ_KEY_VERSION }}   # salida binauthz_signing_key_version
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Comprobar variables
+        run: |
+          for v in REPOSITORY ATTESTOR KEY_VERSION; do
+            if [ -z "${!v}" ]; then echo "::error::Falta la variable de GitHub para $v"; exit 1; fi
+          done
+
+      - uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed # v2
+        with:
+          service_account: ${{ vars.GCP_BUILD_SA }}
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+
+      - name: Iniciar sesión en Artifact Registry
+        run: |
+          gcloud auth print-access-token | docker login -u oauth2accesstoken --password-stdin "https://${REPOSITORY%%/*}"
+
+      # Las etiquetas del repositorio son inmutables: cada corrida usa una nueva.
+      - name: Construir y subir
+        id: push
+        run: |
+          tag="${GITHUB_SHA::12}-${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}"
+          image="$REPOSITORY/$IMAGE_NAME"
+          docker build --pull -t "$image:$tag" "$CONTEXT"
+          docker push "$image:$tag"
+          digest=$(docker inspect --format='{{index .RepoDigests 0}}' "$image:$tag")
+          case "$digest" in
+            "$image"@sha256:*) ;;
+            *) echo "::error::No se obtuvo el digest de la imagen"; exit 1 ;;
+          esac
+          echo "image=$digest" >> "$GITHUB_OUTPUT"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+      # Se firma el digest, no la etiqueta: Binary Authorization solo admite
+      # imágenes referidas por digest.
+      - name: Firmar
+        env:
+          IMAGE: ${{ steps.push.outputs.image }}
+        run: |
+          project="${ATTESTOR#projects/}"; project="${project%%/*}"
+          gcloud container binauthz attestations sign-and-create \
+            --project="$project" \
+            --artifact-url="$IMAGE" \
+            --attestor="$ATTESTOR" \
+            --keyversion="$KEY_VERSION"
+
+      - name: Comprobar la firma
+        env:
+          IMAGE: ${{ steps.push.outputs.image }}
+        run: |
+          project="${ATTESTOR#projects/}"; project="${project%%/*}"
+          n=$(gcloud container binauthz attestations list \
+            --project="$project" \
+            --artifact-url="$IMAGE" \
+            --attestor="$ATTESTOR" \
+            --format='value(name)' | wc -l)
+          if [ "$n" -lt 1 ]; then echo "::error::La imagen no tiene firma"; exit 1; fi
+          echo "Firmas encontradas: $n"
+
+      - name: Resumen
+        env:
+          IMAGE: ${{ steps.push.outputs.image }}
+          TAG: ${{ steps.push.outputs.tag }}
+        run: |
+          {
+            echo "### Imagen construida y firmada"
+            echo
+            echo "| Dato | Valor |"
+            echo "|---|---|"
+            echo "| Etiqueta | \`$TAG\` |"
+            echo "| Digest (úsalo para desplegar) | \`${IMAGE##*@}\` |"
+            echo "| Attestor | \`${ATTESTOR##*/}\` |"
+          } >> "$GITHUB_STEP_SUMMARY"

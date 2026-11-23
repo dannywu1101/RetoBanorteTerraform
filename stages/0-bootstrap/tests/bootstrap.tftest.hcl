@@ -261,3 +261,36 @@ run "admin_de_iam_limitado_a_roles_de_cargas" {
     error_message = "projectIamAdmin debe estar limitado por condición y nunca permitir otorgar owner."
   }
 }
+
+run "cuenta_de_build_sin_llaves_y_solo_desde_main" {
+  command = plan
+
+  assert {
+    condition     = google_service_account.build.account_id == "bnt-common-build"
+    error_message = "Debe existir la cuenta del pipeline de build."
+  }
+
+  assert {
+    condition     = toset(keys(google_service_account_iam_member.build_wif)) == toset(var.apply_actors)
+    error_message = "Solo los usuarios de apply_actors pueden usar la cuenta de build."
+  }
+
+  assert {
+    condition     = alltrue([for m in google_service_account_iam_member.build_wif : endswith(m.member, "@refs/heads/main") && m.role == "roles/iam.workloadIdentityUser"])
+    error_message = "La cuenta de build solo se puede usar desde la rama principal."
+  }
+
+  assert {
+    condition     = toset(keys(google_project_iam_member.build)) == toset(["roles/containeranalysis.occurrences.editor"])
+    error_message = "A nivel de proyecto la cuenta de build solo puede registrar firmas; el resto de sus permisos son por recurso (2-security)."
+  }
+}
+
+run "pipeline_puede_administrar_el_repositorio_de_imagenes" {
+  command = plan
+
+  assert {
+    condition     = contains(keys(google_project_iam_member.apply), "roles/artifactregistry.admin") && contains(keys(google_project_iam_member.plan), "roles/artifactregistry.reader")
+    error_message = "apply debe poder crear el repositorio de imágenes y plan leerlo."
+  }
+}

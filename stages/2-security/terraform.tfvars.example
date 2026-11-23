@@ -4,5 +4,5 @@
 project_id  = "TODO-id-del-proyecto" # sandbox: tu proyecto de pruebas
 cost_center = "TODO-centro-de-costo" # TODO(equipo)
 
-# TODO(equipo): cuenta que firma las imágenes (Binary Authorization). Vacío = nadie firma.
-# image_signers = { build = "serviceAccount:<cuenta-de-build>@<proyecto>.iam.gserviceaccount.com" }
+# Firmantes adicionales de imágenes (el pipeline de build ya firma siempre).
+# image_signers = { otro = "serviceAccount:<cuenta>@<proyecto>.iam.gserviceaccount.com" }

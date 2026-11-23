@@ -34,3 +34,8 @@ output "github_repository" {
   description = "Repositorio autorizado a usar el pipeline."
   value       = var.github_repository
 }
+
+output "build_service_account" {
+  description = "Cuenta del pipeline de build; va en la variable de GitHub GCP_BUILD_SA."
+  value       = google_service_account.build.email
+}

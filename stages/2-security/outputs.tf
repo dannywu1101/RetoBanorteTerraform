@@ -29,3 +29,8 @@ output "binauthz_trusted_key_versions" {
   description = "Versiones de la llave de firma que el attestor acepta."
   value       = module.binary_authorization.trusted_key_versions
 }
+
+output "image_repository_url" {
+  description = "Ruta del repositorio de imágenes para docker push/pull; va en la variable de GitHub IMAGE_REPOSITORY."
+  value       = module.images.url
+}

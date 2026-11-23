@@ -31,10 +31,10 @@ variable "cost_center" {
   }
 }
 
-# TODO(equipo): cuenta del pipeline que construya y firme las imágenes. Hoy no
-# existe, así que nadie puede firmar (ADR 0011).
+# La cuenta del pipeline de build (bnt-common-build) ya firma siempre
+# (registry.tf); esto es para firmantes adicionales.
 variable "image_signers" {
-  description = "Quién puede firmar imágenes para Binary Authorization: alias => serviceAccount:<email> o group:<email>."
+  description = "Firmantes adicionales de imágenes para Binary Authorization: alias => serviceAccount:<email> o group:<email>."
   type        = map(string)
   default     = {}
 }

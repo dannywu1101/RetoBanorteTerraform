@@ -6,6 +6,7 @@
 #   main.tf     keyrings y llaves por entorno y región
 #   secrets.tf  secreto de la clave de la HA VPN
 #   binauthz.tf Binary Authorization: solo imágenes firmadas en GKE
+#   registry.tf repositorio de imágenes y cuenta que las construye y firma
 #
 # VPC Service Controls (perímetro de prod) NO está aquí: necesita una
 # organización de GCP y en sandbox no hay (ADR 0008).
@@ -43,8 +44,9 @@ locals {
     qa-usc1   = { env = "qa", alias = "usc1", location = "us-central1", keys = local.data_keys }
     prod-usc1 = { env = "prod", alias = "usc1", location = "us-central1", keys = local.data_keys }
     prod-use4 = { env = "prod", alias = "use4", location = "us-east4", keys = local.data_keys }
-    # common-usc1 también cifra el bucket de logs centralizado (6-observability).
-    common-usc1 = { env = "common", alias = "usc1", location = "us-central1", keys = { secrets = local.data_keys.secrets, gcs = local.data_keys.gcs } }
+    # common-usc1 también cifra el bucket de logs centralizado (6-observability)
+    # y el repositorio de imágenes (registry.tf).
+    common-usc1 = { env = "common", alias = "usc1", location = "us-central1", keys = { secrets = local.data_keys.secrets, gcs = local.data_keys.gcs, ar = { artifact_registry = local.agents.artifact_registry } } }
     common-use4 = { env = "common", alias = "use4", location = "us-east4", keys = { secrets = local.data_keys.secrets } }
   }
 }
@@ -59,5 +61,10 @@ module "kms" {
   keys         = each.value.keys
   labels       = merge(local.base_labels, { env = each.value.env })
 
-  depends_on = [google_project_service.this]
+  depends_on = [
+    google_project_service.this,
+    # El agente de Artifact Registry no existe hasta crearlo; sin esto fallaría
+    # el permiso sobre la llave ar.
+    google_project_service_identity.artifact_registry,
+  ]
 }
