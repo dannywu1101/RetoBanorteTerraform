@@ -22,6 +22,7 @@ on:
       - "stages/2-security/**"
       - "stages/3-networks/**"
       - "stages/5-workloads/**"
+      - "stages/6-observability/**"
       - "modules/**"
       - ".github/workflows/apply.yml"
       - ".github/actions/**"
