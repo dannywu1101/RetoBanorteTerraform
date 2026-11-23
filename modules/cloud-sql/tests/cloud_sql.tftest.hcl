@@ -145,3 +145,48 @@ run "falla_replica_en_la_misma_region" {
 
   expect_failures = [var.dr_replica]
 }
+
+# GCP no deja reusar el nombre de una instancia borrada durante unos 7 días.
+run "nombre_sin_sufijo_por_defecto" {
+  command = plan
+
+  assert {
+    condition     = google_sql_database_instance.primary.name == "bnt-dev-app-sql"
+    error_message = "Sin sufijo el nombre sigue la convención de siempre."
+  }
+}
+
+run "sufijo_cambia_el_nombre_de_la_instancia_y_de_la_replica" {
+  command = plan
+
+  variables {
+    env               = "prod"
+    name_suffix       = "b"
+    tier              = "db-custom-2-7680"
+    high_availability = true
+    dr_replica = {
+      region  = "us-east4"
+      kms_key = "projects/bnt-sandbox-test/locations/us-east4/keyRings/bnt-prod-sec-use4-kr/cryptoKeys/sql"
+    }
+  }
+
+  assert {
+    condition     = google_sql_database_instance.primary.name == "bnt-prod-app-sql-b"
+    error_message = "El sufijo debe agregarse al nombre de la instancia."
+  }
+
+  assert {
+    condition     = google_sql_database_instance.dr_replica[0].name == "bnt-prod-app-sql-b-dr"
+    error_message = "La réplica debe heredar el sufijo."
+  }
+}
+
+run "falla_con_sufijo_invalido" {
+  command = plan
+
+  variables {
+    name_suffix = "Mal_Sufijo"
+  }
+
+  expect_failures = [var.name_suffix]
+}

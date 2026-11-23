@@ -14,6 +14,14 @@ variable "sql_tier" {
   default     = "db-custom-2-7680"
 }
 
+# Solo para el sandbox: tras borrar prod en un simulacro, su nombre de Cloud SQL
+# queda bloqueado unos 7 días. Se pasa con -var; en operación normal va vacío.
+variable "sql_name_suffix" {
+  description = "Sufijo opcional del nombre de Cloud SQL de prod. Vacío = bnt-prod-app-sql."
+  type        = string
+  default     = ""
+}
+
 variable "deletion_protection" {
   description = "Protección contra borrado del clúster y de la base. true en prod; para destruir prod en el sandbox hay que pasarla a false a propósito."
   type        = bool

@@ -18,6 +18,19 @@ variable "env" {
   }
 }
 
+# GCP no deja reusar el nombre de una instancia borrada durante unos 7 días.
+# El sufijo permite recrearla antes (simulacros y mediciones en el sandbox).
+variable "name_suffix" {
+  description = "Sufijo opcional del nombre de la instancia (bnt-<env>-app-sql-<sufijo>). Vacío = nombre de la convención."
+  type        = string
+  default     = ""
+
+  validation {
+    condition     = can(regex("^([a-z0-9]{1,8})?$", var.name_suffix))
+    error_message = "name_suffix admite hasta 8 minúsculas o dígitos, sin guiones."
+  }
+}
+
 variable "region" {
   description = "Región de la instancia principal."
   type        = string

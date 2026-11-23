@@ -32,7 +32,7 @@ No modules.
 | Name | Description | Type | Default | Required |
 | ---- | ----------- | ---- | ------- | :------: |
 | <a name="input_backup_retention_count"></a> [backup\_retention\_count](#input\_backup\_retention\_count) | Cuántos respaldos diarios se conservan. CLAUDE.md §3.6 pide 30 días. | `number` | `30` | no |
-| <a name="input_database_version"></a> [database\_version](#input\_database\_version) | Versión de PostgreSQL. | `string` | `"POSTGRES_16"` | no |
+| <a name="input_database_version"></a> [database\_version](#input\_database\_version) | Versión de PostgreSQL. | `string` | `"POSTGRES_18"` | no |
 | <a name="input_databases"></a> [databases](#input\_databases) | Bases de datos que se crean en la instancia. | `list(string)` | <pre>[<br/>  "app"<br/>]</pre> | no |
 | <a name="input_deletion_protection"></a> [deletion\_protection](#input\_deletion\_protection) | Impide borrar la instancia. true en prod; false en dev para poder apagar el sandbox. | `bool` | `true` | no |
 | <a name="input_disk_size_gb"></a> [disk\_size\_gb](#input\_disk\_size\_gb) | Tamaño inicial del disco en GB (crece solo). | `number` | `10` | no |
@@ -42,6 +42,7 @@ No modules.
 | <a name="input_iam_service_accounts"></a> [iam\_service\_accounts](#input\_iam\_service\_accounts) | Cuentas de servicio que entran a la base con autenticación IAM (sin contraseña): alias fijo => email. El alias permite planear aunque el email aún no se conozca. Así no hay contraseñas en el código ni en el estado. | `map(string)` | `{}` | no |
 | <a name="input_kms_key"></a> [kms\_key](#input\_kms\_key) | Llave KMS de la instancia principal (salida kms\_keys["<env>-usc1"]["sql"] de 2-security). | `string` | n/a | yes |
 | <a name="input_labels"></a> [labels](#input\_labels) | Etiquetas obligatorias de Banorte. | `map(string)` | n/a | yes |
+| <a name="input_name_suffix"></a> [name\_suffix](#input\_name\_suffix) | Sufijo opcional del nombre de la instancia (bnt-<env>-app-sql-<sufijo>). Vacío = nombre de la convención. | `string` | `""` | no |
 | <a name="input_network_id"></a> [network\_id](#input\_network\_id) | ID de la VPC del entorno (salida network\_id de 3-networks). La instancia solo tendrá IP privada en esta red. | `string` | n/a | yes |
 | <a name="input_pitr_log_retention_days"></a> [pitr\_log\_retention\_days](#input\_pitr\_log\_retention\_days) | Días de logs de transacciones para recuperar a cualquier minuto (PITR). Es lo que permite un RPO de minutos. | `number` | `7` | no |
 | <a name="input_project_id"></a> [project\_id](#input\_project\_id) | Proyecto de la instancia (en sandbox, el mismo de la red). | `string` | n/a | yes |
