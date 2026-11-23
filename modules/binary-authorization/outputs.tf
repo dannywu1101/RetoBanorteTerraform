@@ -16,8 +16,13 @@ output "signing_key_id" {
 }
 
 output "signing_key_version" {
-  description = "Versión de la llave con la que se firma (la que el attestor reconoce)."
-  value       = data.google_kms_crypto_key_version.signer.name
+  description = "Versión más nueva de la llave: con ella se firma."
+  value       = data.google_kms_crypto_key_version.signer[tostring(max(var.signing_key_versions...))].name
+}
+
+output "trusted_key_versions" {
+  description = "Versiones de la llave que el attestor acepta."
+  value       = var.signing_key_versions
 }
 
 output "note_name" {

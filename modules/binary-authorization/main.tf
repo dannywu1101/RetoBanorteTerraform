@@ -11,6 +11,11 @@
 locals {
   attestor_id = "projects/${var.project_id}/attestors/${var.attestor_name}"
 
+  # Versiones de la llave que el attestor acepta. La 1 la crea KMS junto con la
+  # llave; las demás se crean aquí (rotación manual, ADR 0011).
+  key_versions       = toset([for v in var.signing_key_versions : tostring(v)])
+  extra_key_versions = setsubtract(local.key_versions, ["1"])
+
   enforcement_modes = {
     ENFORCE = "ENFORCED_BLOCK_AND_AUDIT_LOG" # bloquea y registra
     DRYRUN  = "DRYRUN_AUDIT_LOG_ONLY"        # deja pasar y registra
@@ -36,8 +41,31 @@ resource "google_kms_crypto_key" "signer" {
   }
 }
 
-data "google_kms_crypto_key_version" "signer" {
+# Versiones nuevas de la llave. Quitar una de signing_key_versions la destruye
+# en KMS (queda programada para borrarse); por eso antes hay que volver a
+# firmar las imágenes con la versión nueva (docs/runbooks/rotar-llave-firma.md).
+resource "google_kms_crypto_key_version" "extra" {
+  for_each = local.extra_key_versions
+
   crypto_key = google_kms_crypto_key.signer.id
+
+  lifecycle {
+    # KMS numera las versiones en orden; si alguien creó una a mano, el número
+    # no coincidiría y el attestor confiaría en la versión equivocada.
+    postcondition {
+      condition     = endswith(self.name, "/cryptoKeyVersions/${each.key}")
+      error_message = "KMS asignó un número de versión distinto al pedido en signing_key_versions. Revisa las versiones existentes de la llave antes de continuar."
+    }
+  }
+}
+
+data "google_kms_crypto_key_version" "signer" {
+  for_each = local.key_versions
+
+  crypto_key = google_kms_crypto_key.signer.id
+  version    = tonumber(each.key)
+
+  depends_on = [google_kms_crypto_key_version.extra]
 }
 
 # Nota de Container Analysis: cada firma es una "ocurrencia" de esta nota.
@@ -60,13 +88,18 @@ resource "google_binary_authorization_attestor" "this" {
   attestation_authority_note {
     note_reference = google_container_analysis_note.this.name
 
-    public_keys {
-      id = data.google_kms_crypto_key_version.signer.id
+    # Una llave pública por versión aceptada. Durante una rotación hay dos.
+    dynamic "public_keys" {
+      for_each = data.google_kms_crypto_key_version.signer
 
-      pkix_public_key {
-        public_key_pem = data.google_kms_crypto_key_version.signer.public_key[0].pem
-        # Nombre que usa Binary Authorization para EC_SIGN_P256_SHA256 de KMS.
-        signature_algorithm = "ECDSA_P256_SHA256"
+      content {
+        id = public_keys.value.id
+
+        pkix_public_key {
+          public_key_pem = public_keys.value.public_key[0].pem
+          # Nombre que usa Binary Authorization para EC_SIGN_P256_SHA256 de KMS.
+          signature_algorithm = "ECDSA_P256_SHA256"
+        }
       }
     }
   }

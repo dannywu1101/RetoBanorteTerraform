@@ -29,6 +29,22 @@ variable "signing_key_name" {
   }
 }
 
+variable "signing_key_versions" {
+  description = "Versiones de la llave de firma que el attestor acepta. Normalmente una; durante una rotación, la vieja y la nueva (docs/runbooks/rotar-llave-firma.md)."
+  type        = list(number)
+  default     = [1]
+
+  validation {
+    condition     = length(var.signing_key_versions) > 0 && alltrue([for v in var.signing_key_versions : v >= 1 && floor(v) == v])
+    error_message = "signing_key_versions debe tener al menos una versión y todas deben ser enteros desde 1."
+  }
+
+  validation {
+    condition     = length(distinct(var.signing_key_versions)) == length(var.signing_key_versions)
+    error_message = "signing_key_versions no puede repetir versiones."
+  }
+}
+
 variable "attestor_name" {
   description = "Nombre del attestor que verifica las firmas."
   type        = string

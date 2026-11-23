@@ -171,3 +171,83 @@ run "falla_con_keyring_invalido" {
 
   expect_failures = [var.keyring_id]
 }
+
+# --- Rotación de la llave de firma (docs/runbooks/rotar-llave-firma.md) ---
+
+run "por_defecto_solo_la_version_1" {
+  command = plan
+
+  assert {
+    condition     = length(google_kms_crypto_key_version.extra) == 0
+    error_message = "La versión 1 la crea KMS con la llave; no debe crearse ninguna versión extra por defecto."
+  }
+
+  assert {
+    condition     = length(google_binary_authorization_attestor.this.attestation_authority_note[0].public_keys) == 1
+    error_message = "Por defecto el attestor acepta una sola versión de la llave."
+  }
+}
+
+run "rotacion_acepta_la_version_vieja_y_la_nueva" {
+  command = plan
+
+  variables {
+    signing_key_versions = [1, 2]
+  }
+
+  override_resource {
+    target          = google_kms_crypto_key_version.extra
+    override_during = plan
+    values = {
+      name = "projects/bnt-sandbox-test/locations/us-central1/keyRings/bnt-common-sec-usc1-kr/cryptoKeys/image-signing/cryptoKeyVersions/2"
+    }
+  }
+
+  assert {
+    condition     = toset(keys(google_kms_crypto_key_version.extra)) == toset(["2"])
+    error_message = "Solo debe crearse la versión 2; la 1 ya existe."
+  }
+
+  assert {
+    condition     = length(google_binary_authorization_attestor.this.attestation_authority_note[0].public_keys) == 2
+    error_message = "Durante la rotación el attestor debe aceptar las dos versiones."
+  }
+}
+
+run "falla_si_kms_asigna_otro_numero_de_version" {
+  command = plan
+
+  variables {
+    signing_key_versions = [1, 2]
+  }
+
+  override_resource {
+    target          = google_kms_crypto_key_version.extra
+    override_during = plan
+    values = {
+      name = "projects/bnt-sandbox-test/locations/us-central1/keyRings/bnt-common-sec-usc1-kr/cryptoKeys/image-signing/cryptoKeyVersions/5"
+    }
+  }
+
+  expect_failures = [google_kms_crypto_key_version.extra]
+}
+
+run "falla_sin_versiones" {
+  command = plan
+
+  variables {
+    signing_key_versions = []
+  }
+
+  expect_failures = [var.signing_key_versions]
+}
+
+run "falla_con_version_repetida_o_invalida" {
+  command = plan
+
+  variables {
+    signing_key_versions = [0, 2, 2]
+  }
+
+  expect_failures = [var.signing_key_versions]
+}
