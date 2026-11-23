@@ -14,8 +14,8 @@ fuera para desplegar.
 > ⚠️ La función Config Sync es **una sola por proyecto**. En sandbox, donde los
 > entornos comparten proyecto, solo una raíz la crea (`create_feature`).
 
-> ⚠️ **No probado contra un clúster real**: prod no está desplegado. Las
-> pruebas usan proveedor simulado.
+> ⚠️ **Probado a medias contra un clúster real** (ADR 0014): el módulo se aplica
+> y Config Sync se instala y arranca; falta ver el paquete aplicado.
 
 ## Uso
 
