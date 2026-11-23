@@ -35,7 +35,6 @@ resource "google_container_cluster" "this" {
   # Autopilot fija la mayoría de los controles que checkov revisa en clústeres
   # Standard (node pools, imagen de nodos, Shielded VM, metadata server, etc.).
   # Los que no aplican a Autopilot se suprimen con su motivo:
-  #checkov:skip=CKV_GCP_66:Binary Authorization queda para una iteración posterior (ADR 0009)
   #checkov:skip=CKV_GCP_65:Google Groups para RBAC requiere un dominio de Google Workspace de Banorte (pendiente 4)
   #checkov:skip=CKV_GCP_24:PodSecurityPolicy fue retirada de Kubernetes; Autopilot aplica sus propias políticas de seguridad de pods
   #checkov:skip=CKV_GCP_12:Autopilot usa siempre GKE Dataplane V2, que aplica NetworkPolicy; no se configura network_policy
@@ -86,6 +85,12 @@ resource "google_container_cluster" "this" {
   database_encryption {
     state    = "ENCRYPTED"
     key_name = var.secrets_kms_key
+  }
+
+  # Solo imágenes firmadas: el clúster aplica la política de Binary
+  # Authorization del proyecto, que vive en 2-security (ADR 0011).
+  binary_authorization {
+    evaluation_mode = "PROJECT_SINGLETON_POLICY_ENFORCE"
   }
 
   release_channel {

@@ -46,6 +46,11 @@ run "autopilot_privado_y_cifrado" {
   }
 
   assert {
+    condition     = google_container_cluster.this.binary_authorization[0].evaluation_mode == "PROJECT_SINGLETON_POLICY_ENFORCE"
+    error_message = "El clúster debe aplicar la política de Binary Authorization del proyecto (solo imágenes firmadas)."
+  }
+
+  assert {
     condition     = google_container_cluster.this.deletion_protection
     error_message = "Por defecto el clúster debe estar protegido contra borrado."
   }
