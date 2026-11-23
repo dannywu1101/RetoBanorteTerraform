@@ -1,6 +1,6 @@
 # ADR 0013 — El pipeline despliega en dev por el endpoint DNS de GKE
 
-- **Estado:** aceptada para dev; **modelo de prod abierto** (pregunta para Banorte).
+- **Estado:** aceptada para dev. Para prod, ver el ADR 0014.
 - **Fecha:** 2026-11-22
 
 ## Contexto
@@ -49,7 +49,7 @@ limitado a dev.
 
 | Deuda | Motivo |
 |---|---|
-| **Modelo de despliegue de prod sin definir** | Depende de lo que exija Banorte. La recomendación del equipo es GitOps |
+| ~~Modelo de despliegue de prod sin definir~~ | Propuesto en el ADR 0014 (GitOps con Config Sync); falta probarlo y el visto bueno de Banorte |
 | En sandbox, `container.developer` es de todo el proyecto | Hay un solo proyecto. Hoy solo alcanza dev, que es el único clúster con el endpoint abierto. En landing zone el permiso se daría por entorno |
 | Sin límite por espacio de nombres | La cuenta de despliegue puede tocar cualquier carga del clúster. Limitarla pide RBAC de Kubernetes administrado por Terraform |
 | Un pod de demostración queda corriendo en dev | Autopilot lo cobra (0.25 vCPU y 512 Mi). Se apaga con `kubectl -n app scale deployment/demo --replicas=0` o borrando el espacio `app` |

@@ -99,3 +99,25 @@ run "cuenta_de_la_aplicacion" {
     error_message = "La cuenta de Kubernetes app/app debe poder actuar como la cuenta de la app."
   }
 }
+
+run "sin_paquete_aprobado_no_hay_gitops" {
+  command = plan
+
+  assert {
+    condition     = length(module.config_sync) == 0
+    error_message = "Sin un digest aprobado no debe configurarse Config Sync."
+  }
+}
+
+run "gitops_jala_el_paquete_aprobado" {
+  command = plan
+
+  variables {
+    gitops_package_digest = "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+  }
+
+  assert {
+    condition     = module.config_sync[0].synced_package == "us-central1-docker.pkg.dev/bnt-sandbox-test/bnt-common-config/prod@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+    error_message = "prod debe jalar el paquete prod del repositorio común, por digest."
+  }
+}

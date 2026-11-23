@@ -34,3 +34,8 @@ output "image_repository_url" {
   description = "Ruta del repositorio de imágenes para docker push/pull; va en la variable de GitHub IMAGE_REPOSITORY."
   value       = module.images.url
 }
+
+output "config_repository_url" {
+  description = "Ruta del repositorio de paquetes de manifiestos; va en la variable de GitHub CONFIG_REPOSITORY."
+  value       = module.config_packages.url
+}

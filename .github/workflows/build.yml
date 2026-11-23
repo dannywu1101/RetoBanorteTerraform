@@ -11,6 +11,10 @@
 #
 # El despliegue entra al clúster por su endpoint DNS, autenticado con IAM. Solo
 # dev lo tiene abierto; qa y prod no se despliegan desde aquí.
+#
+# Para prod (ADR 0014) el workflow NO entra al clúster: publica un paquete con
+# los manifiestos y prod lo jala con Config Sync cuando un pull request aprueba
+# su digest.
 name: Build
 
 on:
@@ -189,4 +193,82 @@ jobs:
             echo "| Clúster | \`$CLUSTER\` |"
             echo "| Digest | \`${IMAGE##*@}\` |"
             echo "| Pods listos | $ready |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  # GitOps: empaqueta los manifiestos con la imagen firmada y los publica en
+  # Artifact Registry. No toca ningún clúster. prod jala el paquete cuyo digest
+  # se apruebe por pull request (stages/5-workloads/envs/prod, variable
+  # gitops_package_digest).
+  publicar-paquete:
+    name: publicar paquete para prod
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write # Workload Identity
+    env:
+      CONFIG_REPOSITORY: ${{ vars.CONFIG_REPOSITORY }} # salida config_repository_url de 2-security
+      PACKAGE: prod
+      IMAGE: ${{ needs.build.outputs.image }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Comprobar entradas
+        run: |
+          if [ -z "$CONFIG_REPOSITORY" ]; then echo "::error::Falta la variable de GitHub CONFIG_REPOSITORY"; exit 1; fi
+          case "$IMAGE" in
+            *@sha256:*) ;;
+            *) echo "::error::El job build no entregó una imagen por digest"; exit 1 ;;
+          esac
+          if ! command -v oras >/dev/null; then echo "::error::El runner no trae oras, necesario para publicar el paquete"; exit 1; fi
+          oras version
+
+      - uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed # v2
+        with:
+          service_account: ${{ vars.GCP_BUILD_SA }}
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+
+      # Config Sync pide una sola capa tar o tar+gzip con los manifiestos, sin
+      # imagen base; por eso se usa oras y no docker build.
+      - name: Empaquetar y publicar
+        id: push
+        run: |
+          work="$RUNNER_TEMP/paquete"
+          mkdir -p "$work"
+          sed "s|IMAGE_PLACEHOLDER|$IMAGE|" app/demo/k8s/demo.yaml > "$work/demo.yaml"
+          if grep -q IMAGE_PLACEHOLDER "$work/demo.yaml"; then echo "::error::No se sustituyó la imagen"; exit 1; fi
+          tar -czf "$work/paquete.tar.gz" -C "$work" demo.yaml
+
+          gcloud auth print-access-token | oras login -u oauth2accesstoken --password-stdin "${CONFIG_REPOSITORY%%/*}"
+
+          # Las etiquetas son inmutables: cada corrida usa una nueva. Lo que
+          # importa para prod es el digest.
+          tag="${GITHUB_SHA::12}-${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}"
+          ref="$CONFIG_REPOSITORY/$PACKAGE:$tag"
+          cd "$work"
+          oras push "$ref" paquete.tar.gz | tee push.log
+          digest=$(oras resolve "$ref")
+          case "$digest" in
+            sha256:*) ;;
+            *) echo "::error::No se obtuvo el digest del paquete"; exit 1 ;;
+          esac
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+      - name: Resumen
+        env:
+          DIGEST: ${{ steps.push.outputs.digest }}
+          TAG: ${{ steps.push.outputs.tag }}
+        run: |
+          {
+            echo "### Paquete de manifiestos publicado"
+            echo
+            echo "| Dato | Valor |"
+            echo "|---|---|"
+            echo "| Paquete | \`$PACKAGE:$TAG\` |"
+            echo "| Imagen que despliega | \`${IMAGE##*@}\` |"
+            echo "| **Digest del paquete** | \`$DIGEST\` |"
+            echo
+            echo "Para promover a prod: pull request que ponga ese digest en \`gitops_package_digest\` (\`stages/5-workloads/envs/prod/variables.tf\`)."
           } >> "$GITHUB_STEP_SUMMARY"
