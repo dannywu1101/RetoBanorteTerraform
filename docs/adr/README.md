@@ -19,7 +19,7 @@ escribe uno nuevo que lo reemplaza.
 | [0011](0011-binary-authorization.md) | Binary Authorization: solo imágenes firmadas en GKE (dev en auditoría, el resto bloquea) | Aceptada; aplicada en sandbox (dev) |
 | [0012](0012-artifact-registry-y-build.md) | Repositorio de imágenes con CMEK y pipeline de build que firma por digest | Aceptada; el pipeline no despliega |
 | [0013](0013-despliegue-por-endpoint-dns.md) | El pipeline despliega en dev por el endpoint DNS de GKE, autenticado con IAM | Aceptada para dev; prod abierto |
-| [0014](0014-gitops-para-prod.md) | GitOps para prod: el clúster jala un paquete de manifiestos fijado por digest (Config Sync) | Aceptada; probada a medias (faltó cuota para ver el paquete aplicado) |
+| [0014](0014-gitops-para-prod.md) | GitOps para prod: el clúster jala un paquete de manifiestos fijado por digest (Config Sync) | Aceptada; probada en un clúster real de prod (23 nov); falta hacerlo por el pipeline |
 | [0015](0015-servidor-llm.md) | Servidor de modelos de lenguaje (LLM) privado en dev: VM con Ollama, sin IP pública y con CMEK | Aceptada; probada en sandbox, hoy apagada |
 
 Formato: contexto → decisión → alternativas → consecuencias.
