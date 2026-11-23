@@ -103,3 +103,15 @@ variable "run_image_digest" {
     error_message = "run_image_digest debe ser un digest sha256:<64 hex>, no una etiqueta."
   }
 }
+
+# Balanceador interno hacia Cloud Run. Cuesta mientras existe.
+variable "ilb_enabled" {
+  description = "Crea el balanceador interno de dev delante de Cloud Run. Exige run_image_digest. false lo borra."
+  type        = bool
+  default     = false
+
+  validation {
+    condition     = !var.ilb_enabled || var.run_image_digest != null
+    error_message = "El balanceador apunta a Cloud Run: no se puede encender con run_image_digest en null."
+  }
+}

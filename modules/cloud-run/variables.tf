@@ -81,7 +81,7 @@ variable "subnet_self_link" {
 }
 
 variable "ingress" {
-  description = "Quién puede llegar al servicio: INGRESS_TRAFFIC_INTERNAL_ONLY (solo la red del proyecto) o INGRESS_TRAFFIC_INTERNAL_LOAD_BALANCER (además, un balanceador interno)."
+  description = "Quién puede llegar al servicio: INGRESS_TRAFFIC_INTERNAL_ONLY (la red del proyecto y un balanceador interno de aplicación) o INGRESS_TRAFFIC_INTERNAL_LOAD_BALANCER (además, internet a través de un balanceador externo de aplicación)."
   type        = string
   default     = "INGRESS_TRAFFIC_INTERNAL_ONLY"
 
