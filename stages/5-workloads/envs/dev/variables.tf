@@ -91,3 +91,27 @@ variable "redis_enabled" {
   type        = bool
   default     = false
 }
+
+# Cloud Run. null = apagado. El digest sale del resumen del workflow Build.
+variable "run_image_digest" {
+  description = "Digest (sha256:...) de la imagen demo firmada que corre en Cloud Run. null = no se crea el servicio."
+  type        = string
+  default     = null
+
+  validation {
+    condition     = var.run_image_digest == null || can(regex("^sha256:[0-9a-f]{64}$", var.run_image_digest))
+    error_message = "run_image_digest debe ser un digest sha256:<64 hex>, no una etiqueta."
+  }
+}
+
+# Balanceador interno hacia Cloud Run. Cuesta mientras existe.
+variable "ilb_enabled" {
+  description = "Crea el balanceador interno de dev delante de Cloud Run. Exige run_image_digest. false lo borra."
+  type        = bool
+  default     = false
+
+  validation {
+    condition     = !var.ilb_enabled || var.run_image_digest != null
+    error_message = "El balanceador apunta a Cloud Run: no se puede encender con run_image_digest en null."
+  }
+}
