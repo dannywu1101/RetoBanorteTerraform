@@ -57,8 +57,10 @@ module "gke" {
   subnet_self_link        = local.network.subnets["usc1"].self_link
   secrets_kms_key         = local.keys["gke"]
   master_authorized_cidrs = var.master_authorized_cidrs
-  deletion_protection     = var.deletion_protection
-  labels                  = local.labels
+
+  dns_endpoint_external_access = var.deploy_from_pipeline
+  deletion_protection          = var.deletion_protection
+  labels                       = local.labels
 }
 
 # Identidad de la aplicación: los pods la obtienen con Workload Identity (sin

@@ -22,3 +22,8 @@ output "node_service_account" {
   description = "Cuenta de servicio de los nodos."
   value       = google_service_account.nodes.email
 }
+
+output "dns_endpoint" {
+  description = "Endpoint DNS del plano de control (para kubectl con identidad de Google)."
+  value       = google_container_cluster.this.control_plane_endpoints_config[0].dns_endpoint_config[0].endpoint
+}

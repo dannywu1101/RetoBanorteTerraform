@@ -74,6 +74,17 @@ resource "google_container_cluster" "this" {
     }
   }
 
+  # Endpoint DNS del plano de control: quien llega se autentica con su
+  # identidad de Google y necesita el permiso container.clusters.connect; no
+  # depende de listas de IP. Por defecto solo acepta tráfico desde dentro de
+  # Google Cloud. Abrirlo a internet permite que el pipeline despliegue
+  # (ADR 0013).
+  control_plane_endpoints_config {
+    dns_endpoint_config {
+      allow_external_traffic = var.dns_endpoint_external_access
+    }
+  }
+
   # Sin certificados de cliente: la autenticación es con IAM de Google.
   master_auth {
     client_certificate_config {

@@ -26,6 +26,8 @@ Módulos `gke`, `cloud-sql` y `storage`, y raíces `stages/5-workloads/envs/{dev
 - **Cloud SQL:** solo IP privada (PSA de 3-networks), `TRUSTED_CLIENT_CERTIFICATE_REQUIRED` (el Auth Proxy lo cumple), CMEK, banderas CIS 6.2 (pgaudit, logs de conexiones y bloqueos). **Login por IAM** con la cuenta de la app: no hay contraseñas en código ni en estado.
 - **RPO:** PITR con logs de transacciones permite volver a cualquier minuto (meta ≤ 15 min). **RTO:** promover la réplica de us-east4 tarda minutos (runbook `conmutacion-dr.md`).
 
+> **Actualización (ADR 0013):** en dev el plano de control sí es alcanzable desde internet por su endpoint DNS, protegido con IAM, para que el pipeline despliegue. El endpoint por IP sigue sin redes autorizadas.
+
 ## Costo y despliegue
 
 Se despliega **solo dev**. prod (HA + réplica) se levanta para el simulacro de DR o la demo y se destruye después (`deletion_protection = false` a propósito).

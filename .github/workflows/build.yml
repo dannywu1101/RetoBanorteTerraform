@@ -1,14 +1,16 @@
-# Build: construye la imagen de app/demo, la sube a Artifact Registry y la
-# firma para Binary Authorization (ADR 0012).
+# Build: construye la imagen de app/demo, la sube a Artifact Registry, la firma
+# para Binary Authorization (ADR 0012) y la despliega en dev (ADR 0013).
 #
 #   construir -> subir -> tomar el digest -> firmar -> comprobar la firma
+#     -> desplegar en dev por digest -> comprobar lo que quedó corriendo
 #
-# NO despliega: el plano de control de GKE no acepta conexiones desde internet
-# (ADR 0009), así que GitHub no puede usar kubectl. El resultado es una imagen
-# firmada, referida por digest, lista para desplegar.
+# Dos cuentas sin llaves, por Workload Identity; GCP solo las acepta desde main
+# y si lo disparó alguien de apply_actors:
+#   - bnt-common-build:  sube y firma. No puede tocar el clúster.
+#   - bnt-common-deploy: despliega. No puede subir ni firmar.
 #
-# Usa la cuenta bnt-common-build por Workload Identity (sin llaves). GCP solo
-# acepta esa cuenta desde main y si lo disparó alguien de apply_actors.
+# El despliegue entra al clúster por su endpoint DNS, autenticado con IAM. Solo
+# dev lo tiene abierto; qa y prod no se despliegan desde aquí.
 name: Build
 
 on:
@@ -39,6 +41,8 @@ jobs:
     permissions:
       contents: read
       id-token: write # Workload Identity
+    outputs:
+      image: ${{ steps.push.outputs.image }}
     env:
       REPOSITORY: ${{ vars.IMAGE_REPOSITORY }}        # salida image_repository_url de 2-security
       ATTESTOR: ${{ vars.BINAUTHZ_ATTESTOR }}         # salida binauthz_attestor_id
@@ -120,4 +124,69 @@ jobs:
             echo "| Etiqueta | \`$TAG\` |"
             echo "| Digest (úsalo para desplegar) | \`${IMAGE##*@}\` |"
             echo "| Attestor | \`${ATTESTOR##*/}\` |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  deploy-dev:
+    name: desplegar en dev
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write # Workload Identity
+    env:
+      CLUSTER: bnt-dev-app-gke
+      REGION: us-central1
+      NAMESPACE: app
+      IMAGE: ${{ needs.build.outputs.image }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Comprobar la imagen
+        run: |
+          case "$IMAGE" in
+            *@sha256:*) ;;
+            *) echo "::error::El job build no entregó una imagen por digest"; exit 1 ;;
+          esac
+
+      - uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed # v2
+        with:
+          service_account: ${{ vars.GCP_DEPLOY_SA }}
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+
+      # Endpoint DNS de GKE: usa un certificado público y autentica con el
+      # token de Google de la cuenta de despliegue. No hay lista de IP.
+      - name: Conectar al clúster
+        run: |
+          endpoint=$(gcloud container clusters describe "$CLUSTER" --region "$REGION" \
+            --format='value(controlPlaneEndpointsConfig.dnsEndpointConfig.endpoint)')
+          if [ -z "$endpoint" ]; then echo "::error::El clúster no tiene endpoint DNS"; exit 1; fi
+          token=$(gcloud auth print-access-token)
+          echo "::add-mask::$token"
+          kubectl config set-cluster "$CLUSTER" --server="https://$endpoint"
+          kubectl config set-credentials deploy --token="$token"
+          kubectl config set-context "$CLUSTER" --cluster="$CLUSTER" --user=deploy
+          kubectl config use-context "$CLUSTER"
+
+      - name: Desplegar
+        run: |
+          sed "s|IMAGE_PLACEHOLDER|$IMAGE|" app/demo/k8s/demo.yaml > "$RUNNER_TEMP/demo.yaml"
+          if grep -q IMAGE_PLACEHOLDER "$RUNNER_TEMP/demo.yaml"; then echo "::error::No se sustituyó la imagen"; exit 1; fi
+          kubectl apply -f "$RUNNER_TEMP/demo.yaml"
+          kubectl -n "$NAMESPACE" rollout status deployment/demo --timeout=600s
+
+      - name: Comprobar lo que quedó corriendo
+        run: |
+          running=$(kubectl -n "$NAMESPACE" get deployment demo -o jsonpath='{.spec.template.spec.containers[0].image}')
+          ready=$(kubectl -n "$NAMESPACE" get deployment demo -o jsonpath='{.status.readyReplicas}')
+          if [ "$running" != "$IMAGE" ]; then echo "::error::La imagen desplegada no es la firmada"; exit 1; fi
+          if [ "${ready:-0}" -lt 1 ]; then echo "::error::Ningún pod quedó listo"; exit 1; fi
+          {
+            echo "### Desplegada en dev"
+            echo
+            echo "| Dato | Valor |"
+            echo "|---|---|"
+            echo "| Clúster | \`$CLUSTER\` |"
+            echo "| Digest | \`${IMAGE##*@}\` |"
+            echo "| Pods listos | $ready |"
           } >> "$GITHUB_STEP_SUMMARY"

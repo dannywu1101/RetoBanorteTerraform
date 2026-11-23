@@ -29,6 +29,7 @@ No modules.
 | Name | Description | Type | Default | Required |
 | ---- | ----------- | ---- | ------- | :------: |
 | <a name="input_deletion_protection"></a> [deletion\_protection](#input\_deletion\_protection) | Impide borrar el clúster con terraform destroy. true en prod; false en dev para poder apagar el sandbox. | `bool` | `true` | no |
+| <a name="input_dns_endpoint_external_access"></a> [dns\_endpoint\_external\_access](#input\_dns\_endpoint\_external\_access) | Permite llegar al plano de control por su endpoint DNS desde fuera de Google Cloud (p. ej. GitHub Actions). El acceso se sigue controlando con IAM; el endpoint por IP no cambia. false = solo desde dentro de Google Cloud. | `bool` | `false` | no |
 | <a name="input_env"></a> [env](#input\_env) | Entorno: dev, qa o prod. | `string` | n/a | yes |
 | <a name="input_labels"></a> [labels](#input\_labels) | Etiquetas obligatorias de Banorte. | `map(string)` | n/a | yes |
 | <a name="input_master_authorized_cidrs"></a> [master\_authorized\_cidrs](#input\_master\_authorized\_cidrs) | Rangos que pueden hablar con el plano de control del clúster. Vacío = solo desde dentro de Google (el pipeline usa la API de GKE, no kubectl). | `list(string)` | `[]` | no |
@@ -47,6 +48,7 @@ No modules.
 | ---- | ----------- |
 | <a name="output_cluster_id"></a> [cluster\_id](#output\_cluster\_id) | ID del clúster. |
 | <a name="output_cluster_name"></a> [cluster\_name](#output\_cluster\_name) | Nombre del clúster. |
+| <a name="output_dns_endpoint"></a> [dns\_endpoint](#output\_dns\_endpoint) | Endpoint DNS del plano de control (para kubectl con identidad de Google). |
 | <a name="output_node_service_account"></a> [node\_service\_account](#output\_node\_service\_account) | Cuenta de servicio de los nodos. |
 | <a name="output_workload_identity_pool"></a> [workload\_identity\_pool](#output\_workload\_identity\_pool) | Pool de Workload Identity del clúster (<proyecto>.svc.id.goog); lo usan las cuentas de las aplicaciones. |
 <!-- END_TF_DOCS -->

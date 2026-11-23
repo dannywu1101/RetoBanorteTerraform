@@ -294,3 +294,27 @@ run "pipeline_puede_administrar_el_repositorio_de_imagenes" {
     error_message = "apply debe poder crear el repositorio de imágenes y plan leerlo."
   }
 }
+
+run "cuenta_de_despliegue_sin_llaves_y_solo_desde_main" {
+  command = plan
+
+  assert {
+    condition     = google_service_account.deploy.account_id == "bnt-common-deploy"
+    error_message = "Debe existir la cuenta del pipeline de despliegue."
+  }
+
+  assert {
+    condition     = toset(keys(google_service_account_iam_member.deploy_wif)) == toset(var.apply_actors)
+    error_message = "Solo los usuarios de apply_actors pueden usar la cuenta de despliegue."
+  }
+
+  assert {
+    condition     = alltrue([for m in google_service_account_iam_member.deploy_wif : endswith(m.member, "@refs/heads/main") && m.role == "roles/iam.workloadIdentityUser"])
+    error_message = "La cuenta de despliegue solo se puede usar desde la rama principal."
+  }
+
+  assert {
+    condition     = toset(keys(google_project_iam_member.deploy)) == toset(["roles/container.developer"])
+    error_message = "La cuenta de despliegue solo puede desplegar cargas en GKE; no administra clústeres ni IAM."
+  }
+}

@@ -125,3 +125,12 @@ run "falla_si_se_abre_a_internet" {
 
   expect_failures = [var.master_authorized_cidrs]
 }
+
+run "dev_permite_desplegar_desde_el_pipeline" {
+  command = plan
+
+  assert {
+    condition     = var.deploy_from_pipeline
+    error_message = "En dev el pipeline despliega por el endpoint DNS (ADR 0013)."
+  }
+}

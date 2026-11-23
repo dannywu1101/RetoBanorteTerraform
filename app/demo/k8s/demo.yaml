@@ -1,0 +1,92 @@
+# Despliegue de la imagen de demostración (ADR 0013). El workflow Build
+# sustituye IMAGE_PLACEHOLDER por la imagen recién firmada, referida por
+# digest: Binary Authorization no admite etiquetas.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: app
+  labels:
+    app.kubernetes.io/managed-by: github-actions
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: demo
+  namespace: app
+# La demo no llama a ninguna API: no necesita token de Kubernetes.
+automountServiceAccountToken: false
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: demo
+  namespace: app
+  labels:
+    app: demo
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: demo
+  template:
+    metadata:
+      labels:
+        app: demo
+    spec:
+      serviceAccountName: demo
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: demo
+          image: IMAGE_PLACEHOLDER
+          ports:
+            - containerPort: 8080
+          # Autopilot cobra por lo que se pide: lo mínimo para una página estática.
+          resources:
+            requests:
+              cpu: 250m
+              memory: 512Mi
+              ephemeral-storage: 100Mi
+            limits:
+              cpu: 250m
+              memory: 512Mi
+              ephemeral-storage: 100Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          readinessProbe:
+            httpGet:
+              path: /
+              port: 8080
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /
+              port: 8080
+            periodSeconds: 20
+          volumeMounts:
+            # nginx-unprivileged escribe su pid y sus cachés en /tmp.
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}
+---
+# Solo interno: no hay balanceador público (falta el dominio, ADR 0009).
+apiVersion: v1
+kind: Service
+metadata:
+  name: demo
+  namespace: app
+spec:
+  type: ClusterIP
+  selector:
+    app: demo
+  ports:
+    - port: 80
+      targetPort: 8080

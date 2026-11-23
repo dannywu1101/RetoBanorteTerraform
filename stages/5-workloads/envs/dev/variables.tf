@@ -55,3 +55,12 @@ variable "master_authorized_cidrs" {
     error_message = "master_authorized_cidrs solo acepta IP individuales con /32; nunca rangos ni 0.0.0.0/0."
   }
 }
+
+# El workflow Build despliega la imagen firmada entrando por el endpoint DNS
+# del clúster con la cuenta bnt-common-deploy (ADR 0013). En prod queda apagado
+# hasta que Banorte defina su modelo de despliegue.
+variable "deploy_from_pipeline" {
+  description = "Abre el endpoint DNS del plano de control para que el pipeline despliegue. El acceso se controla con IAM."
+  type        = bool
+  default     = true
+}
