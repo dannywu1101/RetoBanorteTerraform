@@ -177,21 +177,21 @@ run "servidor_llm_encendido" {
 
 # --- Memorystore (ADR 0017) ---
 
-run "redis_apagado_por_defecto" {
+run "redis_se_puede_apagar" {
   command = plan
+
+  variables {
+    redis_enabled = false
+  }
 
   assert {
     condition     = length(module.redis) == 0 && output.redis_host == null && output.redis_port == null
-    error_message = "Redis cuesta mientras existe: por defecto no debe crearse."
+    error_message = "Con redis_enabled = false no debe existir la instancia."
   }
 }
 
 run "redis_encendido_con_su_llave_y_en_la_red_de_dev" {
   command = plan
-
-  variables {
-    redis_enabled = true
-  }
 
   assert {
     condition     = length(module.redis) == 1 && module.redis[0].name == "bnt-dev-app-redis"

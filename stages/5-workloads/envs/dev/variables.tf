@@ -85,11 +85,12 @@ variable "llm_machine_type" {
   default     = "e2-standard-4"
 }
 
-# Memorystore (ADR 0017). Cuesta mientras existe.
+# Memorystore (ADR 0017). Cuesta mientras existe: encendido para probarlo; se
+# apaga con un PR que ponga false.
 variable "redis_enabled" {
   description = "Crea la instancia de Redis (Memorystore) de dev. false la borra."
   type        = bool
-  default     = false
+  default     = true
 }
 
 # Cloud Run. null = apagado. El digest sale del resumen del workflow Build.
