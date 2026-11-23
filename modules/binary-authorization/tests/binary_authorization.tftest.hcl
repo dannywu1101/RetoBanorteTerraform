@@ -104,7 +104,7 @@ run "sin_firmantes_por_defecto" {
   command = plan
 
   assert {
-    condition     = length(google_kms_crypto_key_iam_member.signer) == 0 && length(google_container_analysis_note_iam_member.attacher) == 0 && length(google_binary_authorization_attestor_iam_member.viewer) == 0
+    condition     = length(google_kms_crypto_key_iam_member.signer) == 0 && length(google_container_analysis_note_iam_member.attacher) == 0 && length(google_container_analysis_note_iam_member.occurrences_viewer) == 0 && length(google_binary_authorization_attestor_iam_member.viewer) == 0
     error_message = "Sin signers no debe otorgarse ningún permiso de firma."
   }
 }
@@ -124,6 +124,11 @@ run "permisos_de_firma" {
   assert {
     condition     = google_container_analysis_note_iam_member.attacher["build"].role == "roles/containeranalysis.notes.attacher"
     error_message = "El firmante debe poder adjuntar firmas a la nota."
+  }
+
+  assert {
+    condition     = google_container_analysis_note_iam_member.occurrences_viewer["build"].role == "roles/containeranalysis.notes.occurrences.viewer"
+    error_message = "El firmante debe poder listar las firmas de la nota para comprobar la suya."
   }
 
   assert {
