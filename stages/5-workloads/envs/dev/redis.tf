@@ -1,6 +1,6 @@
 # Memorystore (Redis) de dev: caché privado, alcanzable solo desde la red de
-# dev por Private Service Access, con TLS y contraseña (AUTH). El puerto con
-# TLS debería ser el 6378; no está comprobado hasta aplicar.
+# dev por Private Service Access, con TLS (puerto 6378) y contraseña (AUTH).
+# Aplicado y probado el 23 nov 2026; ver el ADR 0017.
 #
 # Se cifra con la llave redis de dev (2-security), no con la de otro servicio.
 #
@@ -10,6 +10,9 @@
 # Cuesta mientras existe (ESTIMADO, sin verificar: unos 0.05 USD por hora con
 # 1 GB en el nivel básico), por eso redis_enabled es false por defecto. Se
 # enciende o se apaga con un PR que cambie ese valor.
+#
+# OJO: mientras exista, el plan del CI de esta raíz falla (a la cuenta de plan
+# le falta redis.instances.getAuthString). Ver la deuda del ADR 0017.
 
 module "redis" {
   source = "../../../../modules/memorystore"

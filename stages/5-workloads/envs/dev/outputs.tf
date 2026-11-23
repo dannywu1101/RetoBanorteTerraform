@@ -39,7 +39,7 @@ output "redis_host" {
 }
 
 output "redis_port" {
-  description = "Puerto de Redis (null si está apagado). Con TLS se espera el 6378; sin comprobar hasta aplicar."
+  description = "Puerto de Redis (null si está apagado). Con TLS es el 6378."
   value       = one(module.redis[*].port)
 }
 
