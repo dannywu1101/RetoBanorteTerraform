@@ -3,8 +3,7 @@
 # en prod, alta disponibilidad y réplica en us-east4.
 
 locals {
-  name = "bnt-${var.env}-app-sql"
-
+  name = var.name_suffix == "" ? "bnt-${var.env}-app-sql" : "bnt-${var.env}-app-sql-${var.name_suffix}"
 }
 
 # Ancla para que la instancia espere a que exista la conexión de Private

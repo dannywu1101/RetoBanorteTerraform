@@ -100,6 +100,7 @@ module "sql" {
   psa_connection    = local.network.psa_connection_peering
   kms_key           = local.keys["sql"]
   tier              = var.sql_tier
+  name_suffix       = var.sql_name_suffix
   high_availability = true
 
   # Réplica de lectura en la región de DR, cifrada con la llave de esa región.
