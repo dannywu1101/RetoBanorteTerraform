@@ -62,10 +62,10 @@ variable "psa_connection" {
   }
 }
 
-# TODO: 2-security aún no crea la llave "redis" ni da permiso al agente de
-# servicio de Memorystore sobre ella; hasta entonces no hay llave que pasar.
+# 2-security crea la llave "redis" de cada entorno y le da permiso al agente de
+# servicio de Memorystore sobre ella.
 variable "kms_key" {
-  description = "Llave KMS de la instancia, en la misma región que ella (futura salida kms_keys[\"<env>-usc1\"][\"redis\"] de 2-security)."
+  description = "Llave KMS de la instancia, en la misma región que ella (salida kms_keys[\"<env>-usc1\"][\"redis\"] de 2-security)."
   type        = string
 
   validation {
@@ -108,7 +108,7 @@ variable "high_availability" {
 }
 
 variable "auth_enabled" {
-  description = "Activa AUTH (contraseña). La contraseña generada queda en el estado de Terraform y el módulo no la expone; ver el TODO de ADR en main.tf."
+  description = "Activa AUTH (contraseña). La contraseña generada queda en el estado de Terraform y el módulo no la expone (ADR 0017)."
   type        = bool
   default     = true
 }

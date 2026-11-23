@@ -4,16 +4,16 @@
 # failover automático). No hay réplica entre regiones: se trata como caché.
 #
 # DEPENDENCIAS EXTERNAS (este módulo no las crea, viven en 2-security):
-#   - Falta la llave KMS "redis" por entorno (hoy solo hay sql, gcs, gke y secrets).
-#   - Falta el permiso roles/cloudkms.cryptoKeyEncrypterDecrypter sobre esa llave
+#   - La llave KMS "redis" de cada entorno.
+#   - El permiso roles/cloudkms.cryptoKeyEncrypterDecrypter sobre esa llave
 #     para el agente de servicio de Memorystore
 #     (service-<número de proyecto>@cloud-redis.iam.gserviceaccount.com).
-#   Sin ambas cosas el primer apply falla.
+#   Sin ambas cosas el apply falla.
 #
-# TODO: hace falta un ADR. Con auth_enabled = true, Google genera la contraseña
-# (auth_string) y queda en el estado de Terraform, contra la sección 5 de
-# CLAUDE.md ("nada de secretos en el estado"). Se acepta, igual que la clave de
-# la HA VPN (ADR 0005). Por eso el módulo NO la expone como salida.
+# ADR 0017: con auth_enabled = true, Google genera la contraseña (auth_string)
+# y queda en el estado de Terraform, contra la sección 5 de CLAUDE.md ("nada de
+# secretos en el estado"). Se acepta, igual que la clave de la HA VPN (ADR
+# 0005). Por eso el módulo NO la expone como salida.
 
 locals {
   name = var.name_suffix == "" ? "bnt-${var.env}-app-redis" : "bnt-${var.env}-app-redis-${var.name_suffix}"

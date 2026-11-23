@@ -28,10 +28,10 @@ No modules.
 
 | Name | Description | Type | Default | Required |
 | ---- | ----------- | ---- | ------- | :------: |
-| <a name="input_auth_enabled"></a> [auth\_enabled](#input\_auth\_enabled) | Activa AUTH (contraseña). La contraseña generada queda en el estado de Terraform y el módulo no la expone; ver el TODO de ADR en main.tf. | `bool` | `true` | no |
+| <a name="input_auth_enabled"></a> [auth\_enabled](#input\_auth\_enabled) | Activa AUTH (contraseña). La contraseña generada queda en el estado de Terraform y el módulo no la expone (ADR 0017). | `bool` | `true` | no |
 | <a name="input_env"></a> [env](#input\_env) | Entorno: dev, qa o prod. | `string` | n/a | yes |
 | <a name="input_high_availability"></a> [high\_availability](#input\_high\_availability) | true = STANDARD\_HA, con réplica en otra zona y failover automático (prod). false = BASIC, instancia única (dev). | `bool` | `false` | no |
-| <a name="input_kms_key"></a> [kms\_key](#input\_kms\_key) | Llave KMS de la instancia, en la misma región que ella (futura salida kms\_keys["<env>-usc1"]["redis"] de 2-security). | `string` | n/a | yes |
+| <a name="input_kms_key"></a> [kms\_key](#input\_kms\_key) | Llave KMS de la instancia, en la misma región que ella (salida kms\_keys["<env>-usc1"]["redis"] de 2-security). | `string` | n/a | yes |
 | <a name="input_labels"></a> [labels](#input\_labels) | Etiquetas obligatorias de Banorte. | `map(string)` | n/a | yes |
 | <a name="input_maintenance_window"></a> [maintenance\_window](#input\_maintenance\_window) | Ventana semanal de mantenimiento (hora en UTC). Por defecto, domingo 09:00 UTC (03:00 en Ciudad de México), igual que cloud-sql. | <pre>object({<br/>    day  = string<br/>    hour = number<br/>  })</pre> | <pre>{<br/>  "day": "SUNDAY",<br/>  "hour": 9<br/>}</pre> | no |
 | <a name="input_memory_size_gb"></a> [memory\_size\_gb](#input\_memory\_size\_gb) | Memoria de la instancia en GB. 1 GB para dev (barato). | `number` | `1` | no |
@@ -48,7 +48,9 @@ No modules.
 | ---- | ----------- |
 | <a name="output_host"></a> [host](#output\_host) | IP privada del endpoint principal. |
 | <a name="output_id"></a> [id](#output\_id) | ID completo de la instancia de Redis. |
+| <a name="output_kms_key"></a> [kms\_key](#output\_kms\_key) | Llave KMS que cifra la instancia. |
 | <a name="output_name"></a> [name](#output\_name) | Nombre de la instancia (bnt-<entorno>-app-redis[-sufijo]). |
+| <a name="output_network"></a> [network](#output\_network) | VPC desde la que se alcanza la instancia. |
 | <a name="output_port"></a> [port](#output\_port) | Puerto del endpoint principal. |
 | <a name="output_server_ca_certs"></a> [server\_ca\_certs](#output\_server\_ca\_certs) | Certificados de la CA de la instancia, para validar TLS desde los clientes (son públicos). |
 <!-- END_TF_DOCS -->

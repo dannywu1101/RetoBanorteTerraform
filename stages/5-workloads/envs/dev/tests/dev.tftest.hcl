@@ -31,6 +31,7 @@ override_data {
           gcs     = "projects/bnt-sandbox-test/locations/us-central1/keyRings/bnt-dev-sec-usc1-kr/cryptoKeys/gcs"
           gke     = "projects/bnt-sandbox-test/locations/us-central1/keyRings/bnt-dev-sec-usc1-kr/cryptoKeys/gke"
           secrets = "projects/bnt-sandbox-test/locations/us-central1/keyRings/bnt-dev-sec-usc1-kr/cryptoKeys/secrets"
+          redis   = "projects/bnt-sandbox-test/locations/us-central1/keyRings/bnt-dev-sec-usc1-kr/cryptoKeys/redis"
         }
       }
     }
@@ -162,3 +163,38 @@ run "servidor_llm_encendido" {
   }
 }
 
+
+# --- Memorystore (ADR 0017) ---
+
+run "redis_apagado_por_defecto" {
+  command = plan
+
+  assert {
+    condition     = length(module.redis) == 0 && output.redis_host == null && output.redis_port == null
+    error_message = "Redis cuesta mientras existe: por defecto no debe crearse."
+  }
+}
+
+run "redis_encendido_con_su_llave_y_en_la_red_de_dev" {
+  command = plan
+
+  variables {
+    redis_enabled = true
+  }
+
+  assert {
+    condition     = length(module.redis) == 1 && module.redis[0].name == "bnt-dev-app-redis"
+    error_message = "Con redis_enabled = true debe crearse la instancia con la convención de nombres."
+  }
+
+  # Lo que la raíz le pasa al módulo, leído de vuelta por sus salidas.
+  assert {
+    condition     = module.redis[0].kms_key == "projects/bnt-sandbox-test/locations/us-central1/keyRings/bnt-dev-sec-usc1-kr/cryptoKeys/redis"
+    error_message = "Redis debe cifrarse con la llave redis de dev, no con la de otro servicio."
+  }
+
+  assert {
+    condition     = module.redis[0].network == "projects/bnt-sandbox-test/global/networks/bnt-dev-net-spoke-vpc"
+    error_message = "Redis solo debe alcanzarse desde la VPC de dev."
+  }
+}
