@@ -134,11 +134,12 @@ variable "apply_sa_roles" {
     "roles/artifactregistry.admin",             # repositorio de imágenes y sus permisos
     "roles/gkehub.admin",                       # fleet y Config Sync (GitOps de prod)
     # 5-workloads
-    "roles/container.admin",         # clústeres GKE
-    "roles/cloudsql.admin",          # instancias, bases y usuarios IAM
-    "roles/storage.admin",           # buckets de datos
-    "roles/iam.serviceAccountAdmin", # cuentas de la app y de los nodos
-    "roles/iam.serviceAccountUser",  # GKE actúa como la cuenta de los nodos
+    "roles/container.admin",          # clústeres GKE
+    "roles/cloudsql.admin",           # instancias, bases y usuarios IAM
+    "roles/storage.admin",            # buckets de datos
+    "roles/iam.serviceAccountAdmin",  # cuentas de la app y de los nodos
+    "roles/iam.serviceAccountUser",   # GKE actúa como la cuenta de los nodos
+    "roles/compute.instanceAdmin.v1", # VM del servidor LLM (ADR 0015)
     # 6-observability
     "roles/logging.configWriter", # sinks de logs
     "roles/monitoring.editor",    # alertas, canales y tableros

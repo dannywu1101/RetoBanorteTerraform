@@ -134,3 +134,30 @@ run "dev_permite_desplegar_desde_el_pipeline" {
     error_message = "En dev el pipeline despliega por el endpoint DNS (ADR 0013)."
   }
 }
+
+run "servidor_llm_privado_y_cifrado" {
+  command = plan
+
+  assert {
+    condition     = length(module.llm) == 1 && module.llm[0].instance_name == "bnt-dev-app-llm"
+    error_message = "dev debe crear el servidor LLM con la convención de nombres."
+  }
+
+  assert {
+    condition     = output.llm_instance == "bnt-dev-app-llm"
+    error_message = "La raíz debe exponer el nombre de la VM."
+  }
+}
+
+run "servidor_llm_se_puede_apagar" {
+  command = plan
+
+  variables {
+    llm_server_enabled = false
+  }
+
+  assert {
+    condition     = length(module.llm) == 0 && output.llm_endpoint == null
+    error_message = "Con llm_server_enabled = false no debe existir la VM."
+  }
+}

@@ -327,3 +327,17 @@ run "pipeline_puede_administrar_la_fleet" {
     error_message = "apply debe poder registrar clústeres y configurar Config Sync, y plan leerlo."
   }
 }
+
+run "pipeline_puede_crear_la_vm_del_servidor_llm" {
+  command = plan
+
+  assert {
+    condition     = contains(keys(google_project_iam_member.apply), "roles/compute.instanceAdmin.v1")
+    error_message = "La cuenta de apply necesita administrar VM para el servidor LLM (ADR 0015)."
+  }
+
+  assert {
+    condition     = !contains(keys(google_project_iam_member.apply), "roles/compute.admin")
+    error_message = "No se usa compute.admin: bastan los roles específicos de red, firewall y VM."
+  }
+}
