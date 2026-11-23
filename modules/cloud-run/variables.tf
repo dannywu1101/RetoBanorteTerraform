@@ -60,23 +60,25 @@ variable "kms_key" {
   }
 }
 
-variable "network_self_link" {
-  description = "Self-link de la VPC del entorno (salida network_self_link de 3-networks)."
+# Cloud Run no acepta self-links (https://www.googleapis.com/...): responde 400
+# al crear el servicio. Por eso se valida la forma corta.
+variable "network_id" {
+  description = "ID de la VPC del entorno, con la forma projects/<proyecto>/global/networks/<red> (salida network_id de 3-networks). No un self-link."
   type        = string
 
   validation {
-    condition     = length(var.network_self_link) > 0
-    error_message = "network_self_link no puede estar vacío."
+    condition     = can(regex("^projects/[^/]+/global/networks/[^/]+$", var.network_id))
+    error_message = "network_id debe tener la forma projects/<proyecto>/global/networks/<red>; Cloud Run rechaza los self-link."
   }
 }
 
-variable "subnet_self_link" {
-  description = "Self-link de la subred donde Direct VPC egress crea la interfaz (salida subnets[...].self_link de 3-networks)."
+variable "subnet_id" {
+  description = "ID de la subred donde Direct VPC egress crea la interfaz, con la forma projects/<proyecto>/regions/<región>/subnetworks/<subred> (salida subnets[...].id de 3-networks). No un self-link."
   type        = string
 
   validation {
-    condition     = length(var.subnet_self_link) > 0
-    error_message = "subnet_self_link no puede estar vacío."
+    condition     = can(regex("^projects/[^/]+/regions/[^/]+/subnetworks/[^/]+$", var.subnet_id))
+    error_message = "subnet_id debe tener la forma projects/<proyecto>/regions/<región>/subnetworks/<subred>; Cloud Run rechaza los self-link."
   }
 }
 

@@ -43,11 +43,11 @@ No modules.
 | <a name="input_memory"></a> [memory](#input\_memory) | Límite de memoria del contenedor (p. ej. 512Mi o 1Gi). | `string` | `"512Mi"` | no |
 | <a name="input_min_instances"></a> [min\_instances](#input\_min\_instances) | Instancias mínimas siempre encendidas. 0 = escala a cero (no cuesta sin tráfico). | `number` | `0` | no |
 | <a name="input_name"></a> [name](#input\_name) | Nombre corto del servicio. El servicio y su cuenta se llaman bnt-<entorno>-run-<nombre>. | `string` | n/a | yes |
-| <a name="input_network_self_link"></a> [network\_self\_link](#input\_network\_self\_link) | Self-link de la VPC del entorno (salida network\_self\_link de 3-networks). | `string` | n/a | yes |
+| <a name="input_network_id"></a> [network\_id](#input\_network\_id) | ID de la VPC del entorno, con la forma projects/<proyecto>/global/networks/<red> (salida network\_id de 3-networks). No un self-link. | `string` | n/a | yes |
 | <a name="input_project_id"></a> [project\_id](#input\_project\_id) | Proyecto donde vive el servicio (en sandbox, el mismo de la red). | `string` | n/a | yes |
 | <a name="input_region"></a> [region](#input\_region) | Región del servicio. La llave KMS debe estar en la misma región. | `string` | `"us-central1"` | no |
 | <a name="input_service_account_roles"></a> [service\_account\_roles](#input\_service\_account\_roles) | Roles del proyecto para la cuenta del servicio. Por defecto solo escribir logs y métricas y leer imágenes. | `set(string)` | <pre>[<br/>  "roles/logging.logWriter",<br/>  "roles/monitoring.metricWriter",<br/>  "roles/artifactregistry.reader"<br/>]</pre> | no |
-| <a name="input_subnet_self_link"></a> [subnet\_self\_link](#input\_subnet\_self\_link) | Self-link de la subred donde Direct VPC egress crea la interfaz (salida subnets[...].self\_link de 3-networks). | `string` | n/a | yes |
+| <a name="input_subnet_id"></a> [subnet\_id](#input\_subnet\_id) | ID de la subred donde Direct VPC egress crea la interfaz, con la forma projects/<proyecto>/regions/<región>/subnetworks/<subred> (salida subnets[...].id de 3-networks). No un self-link. | `string` | n/a | yes |
 
 ## Outputs
 

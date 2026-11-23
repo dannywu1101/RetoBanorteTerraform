@@ -77,8 +77,8 @@ resource "google_cloud_run_v2_service" "this" {
       egress = var.egress
 
       network_interfaces {
-        network    = var.network_self_link
-        subnetwork = var.subnet_self_link
+        network    = var.network_id
+        subnetwork = var.subnet_id
       }
     }
 
