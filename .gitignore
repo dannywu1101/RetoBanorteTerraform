@@ -14,3 +14,8 @@ crash.*.log
 modules/**/.terraform.lock.hcl
 
 .DS_Store
+
+# Claude Code: los subagentes del equipo (.claude/agents/) sí se versionan;
+# la configuración local de cada persona y sus worktrees, no.
+.claude/settings.local.json
+.claude/worktrees/
