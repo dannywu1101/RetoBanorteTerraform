@@ -84,7 +84,8 @@ jobs:
           IMAGE: ${{ steps.push.outputs.image }}
         run: |
           project="${ATTESTOR#projects/}"; project="${project%%/*}"
-          gcloud container binauthz attestations sign-and-create \
+          # sign-and-create solo existe en la pista beta de gcloud.
+          gcloud beta container binauthz attestations sign-and-create \
             --project="$project" \
             --artifact-url="$IMAGE" \
             --attestor="$ATTESTOR" \
