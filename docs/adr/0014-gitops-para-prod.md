@@ -32,7 +32,7 @@ Build firma la imagen
 
 - **Promover a prod es un pull request** que cambia un digest. Pasa por las 2 aprobaciones que ya exige el pipeline y queda en el historial de Git.
 - **Por qué Config Sync y no Argo CD o Flux:** se instala por la API de Google (fleet). Argo y Flux se instalan desde dentro del clúster, y Terraform no puede llegar al plano de control de prod.
-- **Por qué `oras` y no `docker build`:** Config Sync pide una sola capa `tar` o `tar+gzip` con los manifiestos, sin imagen base.
+- **Por qué `oras` y no `docker build`:** Config Sync pide una sola capa `tar` o `tar+gzip` con los manifiestos, sin imagen base. Los runners de GitHub no traen `oras`; lo instala la acción oficial `oras-project/setup-oras`, fijada por SHA.
 - **Binary Authorization no estorba:** las imágenes del propio Config Sync (`gcr.io/config-management-release/**`) están en la política de sistema de Google, que la política del proyecto respeta (`global_policy_evaluation_mode = ENABLE`). Verificado contra la política real de us-central1 el 22 nov 2026.
 
 ## Alternativas

@@ -221,8 +221,6 @@ jobs:
             *@sha256:*) ;;
             *) echo "::error::El job build no entregó una imagen por digest"; exit 1 ;;
           esac
-          if ! command -v oras >/dev/null; then echo "::error::El runner no trae oras, necesario para publicar el paquete"; exit 1; fi
-          oras version
 
       - uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed # v2
         with:
@@ -230,7 +228,12 @@ jobs:
           workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
 
       # Config Sync pide una sola capa tar o tar+gzip con los manifiestos, sin
-      # imagen base; por eso se usa oras y no docker build.
+      # imagen base; por eso se usa oras y no docker build. Los runners de
+      # GitHub no lo traen: lo instala la acción oficial del proyecto ORAS.
+      - uses: oras-project/setup-oras@ac735097e22fe643015b0d19645f7c9a69942128 # v2.0.4
+        with:
+          version: 1.4.0
+
       - name: Empaquetar y publicar
         id: push
         run: |
