@@ -212,8 +212,12 @@ run "redis_encendido_con_su_llave_y_en_la_red_de_dev" {
 
 # --- Cloud Run ---
 
-run "cloud_run_apagado_por_defecto" {
+run "cloud_run_se_puede_apagar" {
   command = plan
+
+  variables {
+    run_image_digest = null
+  }
 
   assert {
     condition     = length(module.run) == 0 && output.run_uri == null && output.run_service_account == null
@@ -358,7 +362,8 @@ run "balanceador_sin_cloud_run_se_rechaza" {
   command = plan
 
   variables {
-    ilb_enabled = true
+    run_image_digest = null
+    ilb_enabled      = true
   }
 
   expect_failures = [var.ilb_enabled]
