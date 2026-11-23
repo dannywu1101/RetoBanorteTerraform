@@ -72,6 +72,12 @@ variable "master_authorized_cidrs" {
   }
 }
 
+variable "dns_endpoint_external_access" {
+  description = "Permite llegar al plano de control por su endpoint DNS desde fuera de Google Cloud (p. ej. GitHub Actions). El acceso se sigue controlando con IAM; el endpoint por IP no cambia. false = solo desde dentro de Google Cloud."
+  type        = bool
+  default     = false
+}
+
 variable "release_channel" {
   description = "Canal de versiones de GKE: REGULAR (recomendado) o STABLE."
   type        = string

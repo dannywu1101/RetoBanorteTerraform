@@ -88,3 +88,13 @@ resource "google_service_account_iam_member" "build_wif" {
   role               = "roles/iam.workloadIdentityUser"
   member             = "principalSet://iam.googleapis.com/${local.pool_path}/attribute.actor_ref/${each.value}@refs/heads/${var.apply_branch}"
 }
+
+# La cuenta de despliegue, igual: solo desde la rama principal y solo si el
+# workflow lo disparó alguien del equipo.
+resource "google_service_account_iam_member" "deploy_wif" {
+  for_each = toset(var.apply_actors)
+
+  service_account_id = google_service_account.deploy.name
+  role               = "roles/iam.workloadIdentityUser"
+  member             = "principalSet://iam.googleapis.com/${local.pool_path}/attribute.actor_ref/${each.value}@refs/heads/${var.apply_branch}"
+}

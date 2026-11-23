@@ -51,6 +51,11 @@ run "autopilot_privado_y_cifrado" {
   }
 
   assert {
+    condition     = google_container_cluster.this.control_plane_endpoints_config[0].dns_endpoint_config[0].allow_external_traffic == false
+    error_message = "Por defecto el endpoint DNS no debe aceptar tráfico desde fuera de Google Cloud."
+  }
+
+  assert {
     condition     = google_container_cluster.this.deletion_protection
     error_message = "Por defecto el clúster debe estar protegido contra borrado."
   }
@@ -98,4 +103,22 @@ run "falla_con_region_no_permitida" {
   }
 
   expect_failures = [var.region]
+}
+
+run "endpoint_dns_abierto_solo_si_se_pide" {
+  command = plan
+
+  variables {
+    dns_endpoint_external_access = true
+  }
+
+  assert {
+    condition     = google_container_cluster.this.control_plane_endpoints_config[0].dns_endpoint_config[0].allow_external_traffic
+    error_message = "Con dns_endpoint_external_access el pipeline debe poder entrar por el endpoint DNS."
+  }
+
+  assert {
+    condition     = length(google_container_cluster.this.master_authorized_networks_config[0].cidr_blocks) == 0
+    error_message = "Abrir el endpoint DNS no debe abrir el endpoint por IP: la lista de redes sigue vacía."
+  }
 }

@@ -34,7 +34,7 @@ Variables de GitHub que usa el workflow: `GCP_BUILD_SA` (salida `build_service_a
 
 | Pendiente | Motivo |
 |---|---|
-| **El pipeline no despliega** | El plano de control de GKE no acepta conexiones de internet (ADR 0009), así que GitHub no puede usar `kubectl`. Hace falta decidir cómo se despliega (runner dentro de la VPC, Cloud Deploy o endpoint DNS con IAM) |
+| ~~El pipeline no despliega~~ | Resuelto para dev en el ADR 0013 (endpoint DNS de GKE con IAM). El modelo de prod sigue abierto |
 | Escaneo de vulnerabilidades | Google lo cobra por imagen escaneada; no se activó |
 | Política de limpieza de imágenes viejas | Con etiquetas inmutables el repositorio solo crece |
 | La imagen base no está fijada por digest | `nginx-unprivileged:1.27-alpine` puede cambiar entre corridas |

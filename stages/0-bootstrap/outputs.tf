@@ -39,3 +39,8 @@ output "build_service_account" {
   description = "Cuenta del pipeline de build; va en la variable de GitHub GCP_BUILD_SA."
   value       = google_service_account.build.email
 }
+
+output "deploy_service_account" {
+  description = "Cuenta del pipeline de despliegue; va en la variable de GitHub GCP_DEPLOY_SA."
+  value       = google_service_account.deploy.email
+}

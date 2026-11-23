@@ -1,7 +1,8 @@
-# Tres identidades para el pipeline, sin llaves JSON (regla 2):
+# Cuatro identidades para el pipeline, sin llaves JSON (regla 2):
 #   - plan:  solo lectura; la usan los pull requests
 #   - apply: puede cambiar la infraestructura; solo desde la rama principal
 #   - build: construye, sube y firma imágenes; solo desde la rama principal
+#   - deploy: despliega las imágenes firmadas en GKE; solo desde la rama principal
 # Se autentican con Workload Identity Federation (wif.tf).
 
 resource "google_service_account" "plan" {
@@ -40,6 +41,28 @@ resource "google_project_iam_member" "build" {
   project = var.project_id
   role    = each.value
   member  = "serviceAccount:${google_service_account.build.email}"
+}
+
+resource "google_service_account" "deploy" {
+  project      = var.project_id
+  account_id   = "bnt-common-deploy"
+  display_name = "Despliegue a GKE (rama ${var.apply_branch})"
+  description  = "Despliega las imágenes firmadas en GKE. Solo la puede usar el pipeline desde la rama ${var.apply_branch}."
+
+  depends_on = [google_project_service.this]
+}
+
+# container.developer deja crear y cambiar cargas dentro de los clústeres del
+# proyecto, pero no crear ni modificar clústeres ni tocar IAM. Solo alcanza los
+# clústeres cuyo endpoint DNS acepta tráfico externo (hoy, solo dev; ADR 0013).
+# En landing zone cada entorno es un proyecto y este permiso se daría por
+# entorno.
+resource "google_project_iam_member" "deploy" {
+  for_each = toset(["roles/container.developer"])
+
+  project = var.project_id
+  role    = each.value
+  member  = "serviceAccount:${google_service_account.deploy.email}"
 }
 
 resource "google_project_iam_member" "plan" {
