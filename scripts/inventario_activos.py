@@ -150,6 +150,12 @@ class Comparador:
                     extra = [f"projects/{p}/roles/{attrs.get('role_id')}"]
                 elif tipo == "google_binary_authorization_policy":
                     extra = [f"projects/{p}/policy"]
+                elif tipo == "google_project_default_service_accounts":
+                    # Cuentas por defecto que Terraform mantiene deshabilitadas:
+                    # el estado guarda {identificador: correo} de cada una.
+                    for unico, correo in (attrs.get("service_accounts") or {}).items():
+                        extra += [f"projects/{p}/serviceAccounts/{unico}",
+                                  f"projects/{p}/serviceAccounts/{correo}"]
                 elif tipo == "google_compute_network":
                     self.redes_administradas.add(self.normalizar(attrs.get("self_link", "")))
                 elif tipo == "google_service_networking_connection":

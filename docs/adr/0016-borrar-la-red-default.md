@@ -87,7 +87,8 @@ Queda en los logs de auditoría de GCP a nombre de la cuenta con la que se
 ejecutó `gcloud`.
 
 Con esto, el inventario del 23 de noviembre
-(`docs/runbooks/inventario-activos-2026-11-23.md`) pasa de 91 activos sin
-administrar a 1: la cuenta de servicio por defecto de Compute Engine. No se
-volvió a correr el inventario después del borrado: es una resta, no una
-medición nueva.
+(`docs/runbooks/inventario-activos-2026-11-23.md`) pasó de 91 activos sin
+administrar a 1: la cuenta de servicio por defecto de Compute Engine. Se
+volvió a medir ese mismo día con `scripts/inventario-activos.sh` y dio 1.
+Después esa cuenta se deshabilitó por Terraform (PR #47) y la medición
+siguiente dio 0.

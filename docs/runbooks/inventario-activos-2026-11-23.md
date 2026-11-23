@@ -114,8 +114,23 @@ Es retraso del índice de búsqueda de Asset Inventory, no recursos huérfanos. 
 ## Actualización del mismo día
 
 Después de este inventario se borró la red `default` con sus 4 reglas de
-firewall (ADR 0016). De los 91 activos sin administrar queda 1: la cuenta de
-servicio por defecto de Compute Engine. El inventario no se volvió a correr.
+firewall (ADR 0016), y el inventario se volvió a correr con
+`scripts/inventario-activos.sh`, ya versionado.
+
+| Medición (UTC) | Qué había cambiado | Sin administrar |
+|---|---|---|
+| Primera, antes de las 18:39 | Nada | 91 |
+| 18:57 | Red `default` borrada | 1: la cuenta por defecto de Compute Engine |
+| Tras las 19:48 | Esa cuenta deshabilitada por Terraform (PR #47) | **0** |
+
+En la última medición: 1144 activos; 97 administrados, 680 objetos de
+Kubernetes, 359 creados por Google o el pipeline a partir de algo
+administrado, y 8 entradas viejas del índice (grupos de nodos del clúster de
+prod, que ya no existe). Permisos de proyecto: 49 de 49 coinciden; fuera del
+estado siguen 15 de agentes de Google y el rol `owner` de una persona.
+
+"Cero sin administrar" vale para lo que el script compara. Lo de la sección
+"Lo que no se pudo comparar" sigue igual, y producción sigue sin medirse.
 
 ## Cómo repetirlo
 
@@ -125,4 +140,4 @@ terraform -chdir=<raíz> state pull > <raíz>.json   # una vez por raíz
 gcloud projects get-iam-policy <proyecto> --format=json > iam.json
 ```
 
-La comparación se hizo con un script de Python de una sola vez, que no está en el repositorio. Si se va a repetir cada sprint, conviene versionarlo en `scripts/`.
+La primera comparación se hizo con un script de una sola vez. Desde el PR #46 está versionado: `./scripts/inventario-activos.sh` hace los tres pasos de arriba y la comparación, sin imprimir el ID del proyecto.
