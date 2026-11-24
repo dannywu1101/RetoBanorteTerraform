@@ -11,3 +11,7 @@ cost_center = "TODO-centro-de-costo" # TODO(equipo)
 # TODO(equipo): grupos gcp-* cuando existan (pendiente 4 de CLAUDE.md).
 # state_admin_groups = ["gcp-red-admins@TODO-dominio"]
 # kms_admin_groups   = ["gcp-seguridad-admins@TODO-dominio"]
+
+# Auditoría (CIS 2.1). Por defecto los tres tipos, que es lo que pide el
+# control. Quitar uno baja el volumen de logs (y su costo) pero lo incumple.
+# audit_log_types = ["ADMIN_READ", "DATA_READ", "DATA_WRITE"]
