@@ -1,6 +1,6 @@
 # Controles del CIS Benchmark contra el código
 
-Borrador del 23 de noviembre de 2026. **Revisado control por control el 24 de noviembre de 2026 contra `origin/main` (commit `c51de71`).** Alcance: `modules/` y `stages/`. **Actualizado el 24 de noviembre de 2026 con el código de los PR #88 a #92, leído en sus ramas con `git show origin/<rama>:<ruta>`. Esos PR están abiertos: no están fusionados ni aplicados en GCP.** Las filas que cambian lo dicen en su evidencia. Lo que no se cierra está en el [ADR 0022](../adr/0022-controles-cis-que-no-se-cierran.md).
+Borrador del 23 de noviembre de 2026. **Revisado control por control el 24 de noviembre de 2026 contra `origin/main` (commit `c51de71`).** Alcance: `modules/` y `stages/`. **Actualizado el 24 de noviembre de 2026 con el código de los PR #88 a #92 y #101, leído en sus ramas con `git show origin/<rama>:<ruta>`. Esos PR están abiertos: no están fusionados ni aplicados en GCP.** Las filas que cambian lo dicen en su evidencia. Lo que no se cierra está en el [ADR 0022](../adr/0022-controles-cis-que-no-se-cierran.md).
 
 ## Qué es y qué no es este documento
 
@@ -10,7 +10,7 @@ Borrador del 23 de noviembre de 2026. **Revisado control por control el 24 de no
 - **No es una medición del objetivo 4 del reto.** Ese objetivo se mide con Security Command Center, y Security Command Center exige organización. El proyecto corre en un sandbox de un solo proyecto, **sin organización**: ahí no se puede medir. Lo dicen `stages/6-observability/main.tf:2` y `docs/adr/0010-observabilidad.md:21`. Lo dice también Google: para activar Security Command Center en un proyecto, el proyecto debe pertenecer a una organización (<https://docs.cloud.google.com/security-command-center/docs/activate-scc-for-a-project>, consultada el 2026-11-24).
 - `1-org` y `4-projects` **no existen en `origin/main`**. Ahí irían las políticas de organización, los grupos, el sink central de logs y VPC Service Controls. El equipo los está escribiendo como código, sin desplegar (dato del equipo; no se vio en este árbol). Mientras no estén en `main`, este documento no los cuenta.
 - Las pruebas `terraform test` que se citan existen con ese nombre (se buscó cada una). `scripts/verificar.sh` las corre con proveedor simulado: prueban el código, no el proyecto.
-- Este documento **no cierra controles** ni cambia código. Los controles que aquí pasan a "cumple en el código" los cierran los PR #88 a #92, que al escribir esto siguen abiertos. La tabla "Para cerrar" del final lista lo que falta, sin hacerlo.
+- Este documento **no cierra controles** ni cambia código. Los controles que aquí pasan a "cumple en el código" los cierran los PR #88 a #92 y #101, que al escribir esto siguen abiertos. La tabla "Para cerrar" del final lista lo que falta, sin hacerlo.
 
 ## 1. Versión del benchmark
 
@@ -51,10 +51,10 @@ Cuando se cita un control de checkov (`CKV_GCP_*`) es apoyo, no la evidencia pri
 
 ### Qué significa cada estado y qué NO se hizo
 
-- **Es análisis estático.** Se leyó el código de Terraform: `main` (commit `c51de71`) y, para 2.1, 2.4 a 2.12, 3.8 y 4.4, las ramas de los PR #88 a #92. No se consultó el proyecto de GCP.
+- **Es análisis estático.** Se leyó el código de Terraform: `main` (commit `c51de71`) y, para 2.1, 2.4 a 2.12, 3.8 y 4.4, las ramas de los PR #88 a #92 y, para 2.12, también la del #101. No se consultó el proyecto de GCP.
 - **Security Command Center no se corrió.** Exige organización y el sandbox no la tiene (enlace de Google arriba, en "Qué es y qué no es este documento"). Ningún estado sale de sus detectores.
 - **"Cumple en el código" no es "medido en GCP".** Dice que el recurso o el atributo está escrito. No dice que exista en el proyecto ni que funcione.
-- **Los PR #88 a #92 no están fusionados ni aplicados.** Mientras no se fusionen, `main` sigue como antes: 30 cumplen, 18 no cumplen, 27 no aplican. El conteo nuevo describe el estado tras fusionarlos.
+- **Los PR #88 a #92 y #101 no están fusionados ni aplicados.** Mientras no se fusionen, `main` sigue como antes: 30 cumplen, 18 no cumplen, 27 no aplican. El conteo nuevo describe el estado tras fusionarlos.
 - **Fusionar el #88 no lo aplica.** `0-bootstrap` no está en el pipeline: se aplica en local. El control 2.1 queda sin efecto en GCP hasta ese apply.
 - **Las alertas de 2.4 a 2.11 no se han probado.** Los filtros de logs se escribieron de memoria (lo dice `stages/6-observability/audit-alerts.tf`). Nadie provocó cada cambio para ver que la métrica cuente y la alerta suene.
 - **checkov en verde no equivale a CIS cumplido.** Ejemplo del repo: `CKV_GCP_42` ("la cuenta de servicio no tiene privilegios de administrador") pasa y el control 1.5 no se cumple. Comprobado así: no hay ninguna supresión de `CKV_GCP_42` en el repo (grep sin resultados), la corrida de la sección 2 da 0 fallas, y la cuenta de apply tiene roles `*.admin` (`stages/0-bootstrap/variables.tf:120-148`). Explicación probable, leída en el código de checkov 3.4.3 (`GoogleProjectAdminServiceAccount.py`): el control solo falla si el texto de `member` termina en `.iam.gserviceaccount.com`, y aquí `member` es una referencia (`google_service_account.apply.email`) que checkov no resuelve. **No se volvió a correr checkov para esta actualización**: en la máquina donde se escribió no arranca (error al importar `pyexpat`).
@@ -131,7 +131,7 @@ La columna de la derecha dice qué revisa el detector de Google con ese número 
 | 2.9 Métrica y alerta: cambios en redes VPC | Cumple en el código | Igual que 2.4, con sus mismos límites. Clave `redes-vpc`. En el PR #89, sin fusionar al escribir; sin aplicar en GCP | Cotejado |
 | 2.10 Métrica y alerta: cambios de IAM en Cloud Storage | Cumple en el código | Igual que 2.4, con sus mismos límites. Clave `storage-iam`. En el PR #89, sin fusionar al escribir; sin aplicar en GCP | Cotejado |
 | 2.11 Métrica y alerta: cambios de configuración en Cloud SQL | Cumple en el código | Igual que 2.4, con sus mismos límites. Clave `sql-config`. En el PR #89, sin fusionar al escribir; sin aplicar en GCP | No aparece con ese número: SCC pone el detector de cambios en Cloud SQL en 2.8, igual que el de rutas. Sin resolver |
-| 2.12 Logs de Cloud DNS en todas las VPC | No cumple | **Parcial; no se marca cumplido.** El hub ya tenía política con `enable_logging = true` (`modules/network-hub/main.tf:115-125`). El PR #90 añade `google_dns_policy.logging` a cada spoke (`modules/network-spoke/main.tf:86-97` en la rama `feat/cis-flow-logs`; `enable_dns_logging` es `true` por defecto, `variables.tf:143`; pruebas `logs_de_dns_activos_por_defecto` y `logs_de_dns_se_pueden_apagar`). **Falta:** la red de simulación (`google_compute_network.sim`, `stages/3-networks/envs/shared/onprem-sim.tf:37`) sigue sin política. Solo existe con `enable_onprem_simulation = true` (`false` por defecto, `vpn-variables.tf:7-11`); no se consultó si está desplegada. El control pide todas las VPC y el propio PR #90 lo lista en "Lo que NO cierra". PR #90 sin fusionar al escribir; sin aplicar en GCP | Cotejado |
+| 2.12 Logs de Cloud DNS en todas las VPC | Cumple en el código | Tres VPC, tres políticas con `enable_logging = true`. Hub: `modules/network-hub/main.tf:115-125`. Spokes: PR #90, `google_dns_policy.logging` (`modules/network-spoke/main.tf:86-97` en la rama `feat/cis-flow-logs`; `enable_dns_logging` es `true` por defecto, `variables.tf:143`; pruebas `logs_de_dns_activos_por_defecto` y `logs_de_dns_se_pueden_apagar`). Red de simulación de la oficina: PR #101, `google_dns_policy.sim` en `stages/3-networks/envs/shared/onprem-sim.tf` (rama `feat/cis-dns-logs-simulacion`), con el mismo `count` que `google_compute_network.sim`: solo existe con `enable_onprem_simulation = true` (`false` por defecto); pruebas `sin_simulacion_no_hay_politica_dns_simulada` y `simulacion_registra_consultas_dns`. **Límite:** si se apaga `enable_dns_logging` en un spoke, deja de cumplirse. PR #90 y #101 sin fusionar al escribir; sin aplicar en GCP | Cotejado |
 | 2.13 Cloud Asset Inventory habilitado | Cumple en el código | `cloudasset.googleapis.com` en `stages/2-security/apis.tf:16`. Prueba `api_de_asset_inventory_habilitada` | Cotejado |
 | 2.14 Access Transparency | No aplica o no verificable en el sandbox | Necesita organización | Cotejado |
 | 2.15 Access Approval | No aplica o no verificable en el sandbox | Sin evidencia en el código (ningún recurso `*access_approval*`). Se asume que depende de Access Transparency (sin confirmar) | No aparece |
@@ -255,37 +255,36 @@ Notas:
 
 ### Conteo por estado (secciones 1 a 7, 75 filas)
 
-**Tras fusionar los PR #88 a #92** (abiertos al escribir; nada aplicado en GCP):
+**Tras fusionar los PR #88 a #92 y #101** (abiertos al escribir; nada aplicado en GCP):
 
 | Estado | 1 | 2 | 3 | 4 | 5 | 6 | 7 | Total |
 |---|---|---|---|---|---|---|---|---|
-| Cumple en el código | 4 | 11 | 4 | 9 | 2 | 11 | 0 | **41** |
-| No cumple | 3 | 3 | 0 | 1 | 0 | 0 | 0 | **7** |
+| Cumple en el código | 4 | 12 | 4 | 9 | 2 | 11 | 0 | **42** |
+| No cumple | 3 | 2 | 0 | 1 | 0 | 0 | 0 | **6** |
 | No aplica o no verificable en el sandbox | 11 | 2 | 6 | 2 | 0 | 3 | 3 | **27** |
 | Total | 18 | 16 | 10 | 12 | 2 | 14 | 3 | **75** |
 
 En `main`, sin esos PR, el conteo sigue siendo el anterior: 30 cumplen, 18 no cumplen, 27 no aplican.
 
-- Cambian 11 filas, de "no cumple" a "cumple en el código": 2.1 (PR #88), 2.4 a 2.11 (PR #89, 8 filas), 3.8 (PR #91) y 4.4 (PR #92).
-- **2.12 no cambia.** El PR #90 decía cerrarlo, pero solo cubre los spokes: la red de simulación sigue sin política de DNS.
+- Cambian 12 filas, de "no cumple" a "cumple en el código": 2.1 (PR #88), 2.4 a 2.11 (PR #89, 8 filas), 2.12 (PR #90 y #101), 3.8 (PR #91) y 4.4 (PR #92).
+- **2.12 necesita los dos PR.** El #90 cubre los spokes; el #101, la red de simulación de la oficina. Con uno solo no se cumple.
 - Las filas 6.1 y 6.3 agrupan varios controles cada una. La tabla de GKE no se cuenta.
-- Los 7 "no cumple": 1.5, 1.6, 1.8, 2.2, 2.3, 2.12 y 4.11. El motivo de cada uno está en el [ADR 0022](../adr/0022-controles-cis-que-no-se-cierran.md).
+- Los 6 "no cumple": 1.5, 1.6, 1.8, 2.2, 2.3 y 4.11. El motivo de cada uno está en el [ADR 0022](../adr/0022-controles-cis-que-no-se-cierran.md).
 - De los 27 del tercer estado: 16 son servicios que el código no declara, 4 necesitan organización (1.3, 1.16, 2.14, 2.15) y 7 solo se saben midiendo o no tienen evidencia en el código (1.1, 1.2, 3.1, 3.9, 3.10, 4.12 y `log_error_verbosity`).
 
 ### Para cerrar
 
-Los 7 controles que siguen en "no cumple", del más barato de cerrar al más caro. **Nada de esto está hecho.** El costo es una estimación de lectura de código, sin medir. La decisión sobre cada uno está en el ADR 0022.
+Los 6 controles que siguen en "no cumple", del más barato de cerrar al más caro. **Nada de esto está hecho.** El costo es una estimación de lectura de código, sin medir. La decisión sobre cada uno está en el ADR 0022.
 
 | Orden | Control | Qué haría falta | Costo estimado y riesgo |
 |---|---|---|---|
-| 1 | 2.12 Logs de DNS en la red de simulación | Una `google_dns_policy` con `enable_logging` sobre `google_compute_network.sim` en `onprem-sim.tf` | Bajo. Un recurso condicional y su prueba. Sin decisión tomada |
-| 2 | 2.2 Sink sin filtro | Quitar el filtro del sink, o un segundo sink sin filtro | Bajo en código. Sube el volumen que llega al bucket: medirlo. Falta el PDF para saber qué exige el control |
-| 3 | 2.3 Bucket Lock en el bucket de logs | `retention_policy` con `is_locked` en el bucket de logs | Poco código, pero **irreversible**: un bucket bloqueado no se puede borrar ni acortar. **Abierto: decide el dueño del proyecto** |
-| 4 | 4.11 Confidential Computing | `confidential_instance_config` y un tipo de máquina que lo admita | Medio a alto. Cambia la máquina y choca con las cuotas del sandbox. La VM es un extra apagado por defecto |
-| 5 | 1.6 y 1.8 Service Account User de proyecto y separación de funciones | Dar `serviceAccountUser` por cuenta de servicio y no por proyecto | Alto. Las cuentas las crea el mismo pipeline que necesita el permiso. Riesgo aceptado hoy en el ADR 0006 |
-| 6 | 1.5 Cuentas de servicio con roles de administrador | Cambiar los roles `*.admin` de la cuenta de apply por roles propios más chicos | Alto. Toca los 24 roles del pipeline y cada etapa. Riesgo aceptado hoy en el ADR 0006 |
+| 1 | 2.2 Sink sin filtro | Aplicar el PR #88, medir un día el volumen de logs del proyecto y, con la tarifa de Cloud Storage, decidir entre quitar el filtro o un segundo sink sin filtro | Bajo en código. El costo es almacenamiento en Cloud Storage de un volumen sin medir (Logging no cobra el enrutamiento). Detector y título no coinciden: falta el PDF. Detalle en el ADR 0022 |
+| 2 | 2.3 Bucket Lock en el bucket de logs | `retention_policy` con `is_locked` en el bucket de logs | Poco código, pero **irreversible**: un bucket bloqueado no se puede borrar ni acortar. **Abierto: decide el dueño del proyecto** |
+| 3 | 4.11 Confidential Computing | `confidential_instance_config` y una máquina que lo admita (E2 no; por ejemplo `n2d-standard-4` con AMD SEV), con disco NVMe | Medio. Recrea la VM; recargo publicado de unos 0.034 USD por hora encendida, encima del precio de N2D. Cabe en la cuota global de vCPU; la de la familia no se midió. La VM es un extra apagado por defecto. Detalle en el ADR 0022 |
+| 4 | 1.6 y 1.8 Service Account User de proyecto y separación de funciones | Dar `serviceAccountUser` por cuenta de servicio y no por proyecto | Alto. Las cuentas las crea el mismo pipeline que necesita el permiso. Riesgo aceptado hoy en el ADR 0006 |
+| 5 | 1.5 Cuentas de servicio con roles de administrador | Cambiar los roles `*.admin` de la cuenta de apply por roles propios más chicos | Alto. Toca los 24 roles del pipeline y cada etapa. Riesgo aceptado hoy en el ADR 0006 |
 
-Pendiente aparte, para que lo ya cerrado en el código valga en GCP: fusionar los PR #88 a #92, aplicar `0-bootstrap` en local (2.1) y provocar un cambio de cada tipo para probar las 8 alertas (2.4 a 2.11).
+Pendiente aparte, para que lo ya cerrado en el código valga en GCP: fusionar los PR #88 a #92 y #101, aplicar `0-bootstrap` en local (2.1) y provocar un cambio de cada tipo para probar las 8 alertas (2.4 a 2.11).
 
 ### Lo que no se puede verificar desde el código
 
@@ -303,7 +302,7 @@ Pendiente aparte, para que lo ya cerrado en el código valga en GCP: fusionar lo
 ### Lo que este documento no demuestra
 
 - **El objetivo 4 no está medido.** Security Command Center exige organización y el sandbox no la tiene.
-- Los "cumple en el código" valen para el código. El estado real del sandbox no se consultó. Once de ellos (2.1, 2.4 a 2.11, 3.8 y 4.4) valen para el código de PR que no están fusionados ni aplicados.
+- Los "cumple en el código" valen para el código. El estado real del sandbox no se consultó. Doce de ellos (2.1, 2.4 a 2.11, 2.12, 3.8 y 4.4) valen para el código de PR que no están fusionados ni aplicados.
 - prod y qa no están desplegados. `1-org` y `4-projects` no están en `main`.
 - **El PDF oficial del CIS no se leyó.** 68 de 75 números se cotejaron contra la documentación de Security Command Center, que es una fuente secundaria. Los otros 7 números y todos los títulos vienen de memoria: **cotejar contra el PDF oficial**.
 - Un control de checkov en verde no siempre equivale al control del CIS. Tres casos vistos en `main`: `CKV_GCP_42` pasa y 1.5 no se cumple; `CKV_GCP_26` pasa y 3.8 no se cumple; `CKV_GCP_34` pasa y 4.4 no se cumple. Los PR #91 y #92 cierran 3.8 y 4.4 en el código sin que el resultado de checkov cambie.
