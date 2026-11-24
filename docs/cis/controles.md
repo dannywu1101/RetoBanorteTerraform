@@ -4,9 +4,10 @@ Borrador del 23 de noviembre de 2026. **Revisado control por control el 24 de no
 
 ## Qué es y qué no es este documento
 
-- Es una **lectura del código** de Terraform, más una corrida de checkov. Solo afirma lo que **está escrito en Terraform**.
+- Es **análisis estático del código** de Terraform: una lectura del código, más una corrida de checkov. Solo afirma lo que **está escrito en Terraform**.
+- **Security Command Center no se corrió.** Ningún resultado de este documento sale de sus detectores.
 - **No afirma nada medido en GCP.** No se consultó el proyecto. No se corrió `terraform plan`, `apply` ni `gcloud`.
-- **No es una medición del objetivo 4 del reto.** Ese objetivo se mide con Security Command Center, y Security Command Center exige organización. El proyecto corre en un sandbox de un solo proyecto, **sin organización**: ahí no se puede medir. Lo dicen `stages/6-observability/main.tf:2` y `docs/adr/0010-observabilidad.md:21`.
+- **No es una medición del objetivo 4 del reto.** Ese objetivo se mide con Security Command Center, y Security Command Center exige organización. El proyecto corre en un sandbox de un solo proyecto, **sin organización**: ahí no se puede medir. Lo dicen `stages/6-observability/main.tf:2` y `docs/adr/0010-observabilidad.md:21`. Lo dice también Google: para activar Security Command Center en un proyecto, el proyecto debe pertenecer a una organización (<https://docs.cloud.google.com/security-command-center/docs/activate-scc-for-a-project>, consultada el 2026-11-24).
 - `1-org` y `4-projects` **no existen en `origin/main`**. Ahí irían las políticas de organización, los grupos, el sink central de logs y VPC Service Controls. El equipo los está escribiendo como código, sin desplegar (dato del equipo; no se vio en este árbol). Mientras no estén en `main`, este documento no los cuenta.
 - Las pruebas `terraform test` que se citan existen con ese nombre (se buscó cada una). `scripts/verificar.sh` las corre con proveedor simulado: prueban el código, no el proyecto.
 - Este documento **no cierra controles**. No se cambió código. La tabla "Para cerrar" del final lista lo que falta, sin hacerlo.
@@ -14,9 +15,28 @@ Borrador del 23 de noviembre de 2026. **Revisado control por control el 24 de no
 ## 1. Versión del benchmark
 
 - Asume el **CIS Google Cloud Platform Foundation Benchmark v2.0.0**.
-- **No se cotejó contra el PDF oficial.** Los números y los títulos de los controles salen de memoria del modelo. **Numeración sin confirmar contra el PDF del benchmark**: hay que cotejarla antes de entregar.
 - Hay versiones más nuevas (v3.0.0 y posteriores). Pueden cambiar números y agregar controles. No se revisaron.
-- Las banderas de PostgreSQL (sección 6.2) van **sin número**: su numeración cambia entre versiones.
+
+### Aviso: qué se cotejó de la numeración y contra qué (2026-11-24)
+
+- **El PDF oficial del benchmark NO se leyó.** CIS lo entrega tras registrarse en su sitio (<https://www.cisecurity.org/benchmark/google_cloud_computing_platform>). No se creó una cuenta y no se usaron copias de terceros.
+- **Fuente usada (secundaria, oficial de Google, no de CIS):** la documentación de Security Command Center que lista los detectores de Security Health Analytics con el número de control de "CIS GCP Foundation 2.0" de cada uno: <https://docs.cloud.google.com/security-command-center/docs/concepts-vulnerabilities-findings> (consultada el 2026-11-24; la página dice "Last updated 2026-11-10 UTC").
+- **Qué se cotejó:** el **número** de cada control y su **tema** (que el detector de Google con ese número trate de lo mismo que la fila). **No se cotejó el texto literal del título.** Los títulos de este documento siguen siendo paráfrasis hechas de memoria.
+- **Resultado sobre las 75 filas:** 68 con el número cotejado, 7 que no aparecen en la fuente, 0 contradicciones de número.
+- **Números añadidos:** 7 banderas de PostgreSQL iban sin número. Ahora llevan 6.2.1 a 6.2.7, tomados de la fuente. Están dentro de las 68.
+- **Las 7 que no aparecen:** 1.3, 2.11, 2.15, 3.10, 4.10, 4.12 y la bandera `cloudsql.enable_pgaudit`. Su número sigue saliendo de memoria (pgaudit sigue sin número). Que no aparezcan no dice que el número esté mal: Google no tiene detector para todos los controles.
+- **Una discrepancia sin resolver (2.11):** la fuente pone el detector de cambios de configuración en Cloud SQL en el control 2.8, el mismo número que da al de cambios en rutas, y no lista ningún 2.11. Dos temas en un número. No se cambió la fila: hace falta el PDF para saber cuál es.
+- **Límite de la fuente:** dice qué control asocia Google a cada detector. No es el texto del benchmark y puede tener errores propios.
+- El cotejo no cambió ningún estado de cumplimiento ni la evidencia de código.
+
+Columna "Numeración" de las tablas de la sección 3:
+
+| Valor | Significado |
+|---|---|
+| **Cotejado** | Número cotejado con la documentación de Security Command Center (URL de arriba) |
+| **No aparece** | No aparece en la fuente consultada |
+| **Corregido (decía X)** | Contradicción corregida. No hubo ninguna; sí hubo números añadidos donde no había |
+
 - GKE no es parte de este benchmark (tiene el suyo, CIS GKE Benchmark). Va en una tabla aparte, sin números y fuera del conteo.
 
 ### Estados (solo tres)
@@ -31,13 +51,15 @@ Cuando se cita un control de checkov (`CKV_GCP_*`) es apoyo, no la evidencia pri
 
 ### Interpretaciones que dependen del texto exacto del control (cotejar)
 
-| Control | Duda |
-|---|---|
-| 1.6 y 1.8 | El título habla de usuarios. Aquí quien tiene los roles es una cuenta de servicio (la de apply). Se dejan en "no cumple" porque checkov los asocia a `CKV_GCP_41` y `CKV_GCP_49`, y ambos están suprimidos |
-| 1.10 | La llave de firma de imágenes es asimétrica y no rota sola. Se asume que el control habla de llaves de cifrado simétricas |
-| 3.8 | Se asume que el control pide muestreo del 100 %. El código usa 50 % |
-| 4.2 | La VM usa cuenta propia con alcance `cloud-platform`. El control, según se recuerda, solo prohíbe ese alcance en la cuenta por defecto |
-| 4.7 | El título dice CSEK (llave entregada por el cliente). El código usa CMEK (Cloud KMS). checkov lo acepta (`CKV_GCP_38`) |
+La columna de la derecha dice qué revisa el detector de Google con ese número (misma fuente del aviso). Es el detector, no el texto del control.
+
+| Control | Duda | Qué dice la fuente consultada |
+|---|---|---|
+| 1.6 y 1.8 | El título habla de usuarios. Aquí quien tiene los roles es una cuenta de servicio (la de apply). Se dejan en "no cumple" porque checkov los asocia a `CKV_GCP_41` y `CKV_GCP_49`, y ambos están suprimidos | Los dos detectores hablan de "un usuario" con esos roles. No aclara si incluye cuentas de servicio |
+| 1.10 | La llave de firma de imágenes es asimétrica y no rota sola. Se asume que el control habla de llaves de cifrado simétricas | El detector habla de llaves de cifrado sin rotación configurada, a 90 días. No distingue simétricas de asimétricas |
+| 3.8 | Se asume que el control pide muestreo del 100 %. El código usa 50 % | El detector revisa flow logs activos, intervalo de 5 s, metadatos incluidos y muestreo al 100 % |
+| 4.2 | La VM usa cuenta propia con alcance `cloud-platform`. El control, según se recuerda, solo prohíbe ese alcance en la cuenta por defecto | El detector solo marca la cuenta por defecto con el alcance `cloud-platform` |
+| 4.7 | El título dice CSEK (llave entregada por el cliente). El código usa CMEK (Cloud KMS). checkov lo acepta (`CKV_GCP_38`) | El detector se llama "Disk CSEK disabled" y habla de llaves entregadas por el cliente (CSEK) |
 
 ## 2. Corrida de checkov
 
@@ -61,117 +83,117 @@ Cuando se cita un control de checkov (`CKV_GCP_*`) es apoyo, no la evidencia pri
 
 ### Sección 1. IAM
 
-| Control | Estado | Evidencia |
-|---|---|---|
-| 1.1 Usar credenciales corporativas | No aplica o no verificable en el sandbox | Sin evidencia en el código: es del proveedor de identidad. `docs/runbooks/inventario-activos-2026-11-23.md` registra un rol `owner` dado a una persona, fuera de Terraform |
-| 1.2 MFA en cuentas que no son de servicio | No aplica o no verificable en el sandbox | Sin evidencia en el código: se configura en el proveedor de identidad |
-| 1.3 Llaves de seguridad para administradores | No aplica o no verificable en el sandbox | Necesita organización (Cloud Identity o Workspace) |
-| 1.4 Sin llaves de cuentas de servicio administradas por usuarios | Cumple en el código | Ningún `google_service_account_key` en `modules/` ni `stages/` (grep sin resultados). El pipeline entra por Workload Identity Federation: pool en `stages/0-bootstrap/wif.tf:15-22`, proveedor en `wif.tf:24-56`. Pruebas `cuenta_de_build_sin_llaves_y_solo_desde_main` y `cuenta_de_despliegue_sin_llaves_y_solo_desde_main`. No hay política de organización que impida crear una llave a mano |
-| 1.5 Cuentas de servicio sin privilegios de administrador | No cumple | La cuenta de apply recibe roles `*.admin` de proyecto: `stages/0-bootstrap/variables.tf:120-148` (`cloudkms.admin`, `storage.admin`, `cloudsql.admin`, `container.admin`, `iam.serviceAccountAdmin`, entre otros), aplicados en `iam.tf:76-88`. El código sí rechaza `owner`, `editor` y `viewer` (`variables.tf:150-153`). `CKV_GCP_42` pasa, pero no detecta estos roles: no es evidencia. Riesgo aceptado en el ADR 0006 |
-| 1.6 Sin Service Account User ni Token Creator a nivel de proyecto | No cumple | `roles/iam.serviceAccountUser` de proyecto para la cuenta de apply: `stages/0-bootstrap/variables.tf:141`. Suprimido con `CKV_GCP_41` (`iam.tf:81`). No hay `serviceAccountTokenCreator` en el código |
-| 1.7 Rotar llaves de cuentas de servicio cada 90 días | No aplica o no verificable en el sandbox | No aplica: el código no crea llaves de cuentas de servicio (ver 1.4) |
-| 1.8 Separación de funciones en roles de cuentas de servicio | No cumple | La misma cuenta tiene `iam.serviceAccountAdmin` y `iam.serviceAccountUser`: `stages/0-bootstrap/variables.tf:140-141`. Suprimido con `CKV_GCP_49` (`iam.tf:82`) |
-| 1.9 Llaves de KMS sin acceso público | Cumple en el código | Los permisos sobre llaves solo van a miembros declarados: `modules/kms/main.tf:38-44`, `stages/0-bootstrap/state.tf:37-49`. El módulo rechaza todo lo que no sea `serviceAccount:` o `group:` (`modules/kms/variables.tf:41-44`). Prueba `falla_con_permiso_a_una_persona`. `CKV_GCP_112` pasa |
-| 1.10 Rotación de llaves de KMS en 90 días o menos | Cumple en el código | `rotation_period` en `modules/kms/main.tf:30` y `stages/0-bootstrap/state.tf:18`. Las variables rechazan más de 90 días: `modules/kms/variables.tf:47-56`, `stages/0-bootstrap/variables.tf:44-53`. Pruebas `falla_con_rotacion_mayor_a_90_dias`. `CKV_GCP_43` pasa. **Excepción:** la llave de firma de imágenes es asimétrica y no rota sola; suprimida en `modules/binary-authorization/main.tf:28` |
-| 1.11 Separación de funciones en roles de KMS | Cumple en el código | Ninguna identidad declarada tiene a la vez `cloudkms.admin` y un rol de cifrado. `cloudkms.admin`: cuenta de apply (`stages/0-bootstrap/variables.tf:127`) y grupos de `kms_admin_groups` (`state.tf:43-49`, vacío por defecto). `cryptoKeyEncrypterDecrypter`: solo agentes de servicio de Google (`state.tf:37-41`, `stages/2-security/agents.tf:58-66`, `modules/kms/main.tf:38-44`). Es una propiedad del código. El `owner` personal del sandbox queda fuera del código e incluye ambos permisos |
-| 1.12 Llaves de API solo para servicios activos | No aplica o no verificable en el sandbox | No aplica: ningún `google_apikeys_key` en el código. No se consultó el proyecto |
-| 1.13 Llaves de API restringidas por host y aplicación | No aplica o no verificable en el sandbox | Igual que 1.12 |
-| 1.14 Llaves de API restringidas a las APIs necesarias | No aplica o no verificable en el sandbox | Igual que 1.12 |
-| 1.15 Rotar llaves de API cada 90 días | No aplica o no verificable en el sandbox | Igual que 1.12 |
-| 1.16 Contactos esenciales de la organización | No aplica o no verificable en el sandbox | Necesita organización. `1-org` no existe en `main` |
-| 1.17 Clústeres de Dataproc con CMEK | No aplica o no verificable en el sandbox | No aplica: ningún `google_dataproc_*` |
-| 1.18 Secretos fuera de variables de entorno de Cloud Functions | No aplica o no verificable en el sandbox | No aplica: ningún `google_cloudfunctions*` |
+| Control | Estado | Evidencia | Numeración |
+|---|---|---|---|
+| 1.1 Usar credenciales corporativas | No aplica o no verificable en el sandbox | Sin evidencia en el código: es del proveedor de identidad. `docs/runbooks/inventario-activos-2026-11-23.md` registra un rol `owner` dado a una persona, fuera de Terraform | Cotejado |
+| 1.2 MFA en cuentas que no son de servicio | No aplica o no verificable en el sandbox | Sin evidencia en el código: se configura en el proveedor de identidad | Cotejado |
+| 1.3 Llaves de seguridad para administradores | No aplica o no verificable en el sandbox | Necesita organización (Cloud Identity o Workspace) | No aparece |
+| 1.4 Sin llaves de cuentas de servicio administradas por usuarios | Cumple en el código | Ningún `google_service_account_key` en `modules/` ni `stages/` (grep sin resultados). El pipeline entra por Workload Identity Federation: pool en `stages/0-bootstrap/wif.tf:15-22`, proveedor en `wif.tf:24-56`. Pruebas `cuenta_de_build_sin_llaves_y_solo_desde_main` y `cuenta_de_despliegue_sin_llaves_y_solo_desde_main`. No hay política de organización que impida crear una llave a mano | Cotejado |
+| 1.5 Cuentas de servicio sin privilegios de administrador | No cumple | La cuenta de apply recibe roles `*.admin` de proyecto: `stages/0-bootstrap/variables.tf:120-148` (`cloudkms.admin`, `storage.admin`, `cloudsql.admin`, `container.admin`, `iam.serviceAccountAdmin`, entre otros), aplicados en `iam.tf:76-88`. El código sí rechaza `owner`, `editor` y `viewer` (`variables.tf:150-153`). `CKV_GCP_42` pasa, pero no detecta estos roles: no es evidencia. Riesgo aceptado en el ADR 0006 | Cotejado |
+| 1.6 Sin Service Account User ni Token Creator a nivel de proyecto | No cumple | `roles/iam.serviceAccountUser` de proyecto para la cuenta de apply: `stages/0-bootstrap/variables.tf:141`. Suprimido con `CKV_GCP_41` (`iam.tf:81`). No hay `serviceAccountTokenCreator` en el código | Cotejado |
+| 1.7 Rotar llaves de cuentas de servicio cada 90 días | No aplica o no verificable en el sandbox | No aplica: el código no crea llaves de cuentas de servicio (ver 1.4) | Cotejado |
+| 1.8 Separación de funciones en roles de cuentas de servicio | No cumple | La misma cuenta tiene `iam.serviceAccountAdmin` y `iam.serviceAccountUser`: `stages/0-bootstrap/variables.tf:140-141`. Suprimido con `CKV_GCP_49` (`iam.tf:82`) | Cotejado |
+| 1.9 Llaves de KMS sin acceso público | Cumple en el código | Los permisos sobre llaves solo van a miembros declarados: `modules/kms/main.tf:38-44`, `stages/0-bootstrap/state.tf:37-49`. El módulo rechaza todo lo que no sea `serviceAccount:` o `group:` (`modules/kms/variables.tf:41-44`). Prueba `falla_con_permiso_a_una_persona`. `CKV_GCP_112` pasa | Cotejado |
+| 1.10 Rotación de llaves de KMS en 90 días o menos | Cumple en el código | `rotation_period` en `modules/kms/main.tf:30` y `stages/0-bootstrap/state.tf:18`. Las variables rechazan más de 90 días: `modules/kms/variables.tf:47-56`, `stages/0-bootstrap/variables.tf:44-53`. Pruebas `falla_con_rotacion_mayor_a_90_dias`. `CKV_GCP_43` pasa. **Excepción:** la llave de firma de imágenes es asimétrica y no rota sola; suprimida en `modules/binary-authorization/main.tf:28` | Cotejado |
+| 1.11 Separación de funciones en roles de KMS | Cumple en el código | Ninguna identidad declarada tiene a la vez `cloudkms.admin` y un rol de cifrado. `cloudkms.admin`: cuenta de apply (`stages/0-bootstrap/variables.tf:127`) y grupos de `kms_admin_groups` (`state.tf:43-49`, vacío por defecto). `cryptoKeyEncrypterDecrypter`: solo agentes de servicio de Google (`state.tf:37-41`, `stages/2-security/agents.tf:58-66`, `modules/kms/main.tf:38-44`). Es una propiedad del código. El `owner` personal del sandbox queda fuera del código e incluye ambos permisos | Cotejado |
+| 1.12 Llaves de API solo para servicios activos | No aplica o no verificable en el sandbox | No aplica: ningún `google_apikeys_key` en el código. No se consultó el proyecto | Cotejado |
+| 1.13 Llaves de API restringidas por host y aplicación | No aplica o no verificable en el sandbox | Igual que 1.12 | Cotejado |
+| 1.14 Llaves de API restringidas a las APIs necesarias | No aplica o no verificable en el sandbox | Igual que 1.12 | Cotejado |
+| 1.15 Rotar llaves de API cada 90 días | No aplica o no verificable en el sandbox | Igual que 1.12 | Cotejado |
+| 1.16 Contactos esenciales de la organización | No aplica o no verificable en el sandbox | Necesita organización. `1-org` no existe en `main` | Cotejado |
+| 1.17 Clústeres de Dataproc con CMEK | No aplica o no verificable en el sandbox | No aplica: ningún `google_dataproc_*` | Cotejado |
+| 1.18 Secretos fuera de variables de entorno de Cloud Functions | No aplica o no verificable en el sandbox | No aplica: ningún `google_cloudfunctions*` | Cotejado |
 
 ### Sección 2. Logging y Monitoring
 
-| Control | Estado | Evidencia |
-|---|---|---|
-| 2.1 Auditoría de acceso a datos bien configurada | No cumple | `stages/0-bootstrap/audit.tf:5-16` solo cubre `storage.googleapis.com` con `DATA_READ` y `DATA_WRITE`. El control pide `allServices` y también `ADMIN_READ`. La prueba `auditoria_de_acceso_al_estado` confirma ese alcance parcial |
-| 2.2 Sink para todas las entradas de log | No cumple | El sink existe pero tiene filtro (auditoría, firewall, flow logs y GKE): `stages/6-observability/main.tf:42-54`. El control pide un sink sin filtro |
-| 2.3 Retención con Bucket Lock en el bucket de logs | No cumple | Ningún `retention_policy` ni `is_locked` en el código (grep sin resultados). `modules/storage/main.tf:31-41` solo borra objetos a los `retention_days` |
-| 2.4 Métrica y alerta: cambios de propietario del proyecto | No cumple | Ningún `google_logging_metric` en el código (grep sin resultados). Las 4 alertas son de rendimiento: `stages/6-observability/main.tf:75-104` |
-| 2.5 Métrica y alerta: cambios en la configuración de auditoría | No cumple | Igual que 2.4 |
-| 2.6 Métrica y alerta: cambios en roles propios | No cumple | Igual que 2.4 |
-| 2.7 Métrica y alerta: cambios en reglas de firewall | No cumple | Igual que 2.4 |
-| 2.8 Métrica y alerta: cambios en rutas | No cumple | Igual que 2.4 |
-| 2.9 Métrica y alerta: cambios en redes VPC | No cumple | Igual que 2.4 |
-| 2.10 Métrica y alerta: cambios de IAM en Cloud Storage | No cumple | Igual que 2.4 |
-| 2.11 Métrica y alerta: cambios de configuración en Cloud SQL | No cumple | Igual que 2.4 |
-| 2.12 Logs de Cloud DNS en todas las VPC | No cumple | El único `google_dns_policy` del código es el del hub, con `enable_logging = true`: `modules/network-hub/main.tf:115-125`. Los spokes (`modules/network-spoke`) y la red de simulación (`stages/3-networks/envs/shared/onprem-sim.tf`) no tienen política |
-| 2.13 Cloud Asset Inventory habilitado | Cumple en el código | `cloudasset.googleapis.com` en `stages/2-security/apis.tf:16`. Prueba `api_de_asset_inventory_habilitada` |
-| 2.14 Access Transparency | No aplica o no verificable en el sandbox | Necesita organización |
-| 2.15 Access Approval | No aplica o no verificable en el sandbox | Sin evidencia en el código (ningún recurso `*access_approval*`). Se asume que depende de Access Transparency (sin confirmar) |
-| 2.16 Logs en los balanceadores HTTP(S) | Cumple en el código | `log_config { enable = true }` en `modules/internal-lb/main.tf:82-85`; muestreo 1 por defecto (`variables.tf:207-210`). Es el único balanceador del código y es interno; en dev está apagado por defecto (`stages/5-workloads/envs/dev/variables.tf:110-113`). El balanceador global no existe |
+| Control | Estado | Evidencia | Numeración |
+|---|---|---|---|
+| 2.1 Auditoría de acceso a datos bien configurada | No cumple | `stages/0-bootstrap/audit.tf:5-16` solo cubre `storage.googleapis.com` con `DATA_READ` y `DATA_WRITE`. El control pide `allServices` y también `ADMIN_READ`. La prueba `auditoria_de_acceso_al_estado` confirma ese alcance parcial | Cotejado |
+| 2.2 Sink para todas las entradas de log | No cumple | El sink existe pero tiene filtro (auditoría, firewall, flow logs y GKE): `stages/6-observability/main.tf:42-54`. El control pide un sink sin filtro | Cotejado |
+| 2.3 Retención con Bucket Lock en el bucket de logs | No cumple | Ningún `retention_policy` ni `is_locked` en el código (grep sin resultados). `modules/storage/main.tf:31-41` solo borra objetos a los `retention_days` | Cotejado |
+| 2.4 Métrica y alerta: cambios de propietario del proyecto | No cumple | Ningún `google_logging_metric` en el código (grep sin resultados). Las 4 alertas son de rendimiento: `stages/6-observability/main.tf:75-104` | Cotejado |
+| 2.5 Métrica y alerta: cambios en la configuración de auditoría | No cumple | Igual que 2.4 | Cotejado |
+| 2.6 Métrica y alerta: cambios en roles propios | No cumple | Igual que 2.4 | Cotejado |
+| 2.7 Métrica y alerta: cambios en reglas de firewall | No cumple | Igual que 2.4 | Cotejado |
+| 2.8 Métrica y alerta: cambios en rutas | No cumple | Igual que 2.4 | Cotejado |
+| 2.9 Métrica y alerta: cambios en redes VPC | No cumple | Igual que 2.4 | Cotejado |
+| 2.10 Métrica y alerta: cambios de IAM en Cloud Storage | No cumple | Igual que 2.4 | Cotejado |
+| 2.11 Métrica y alerta: cambios de configuración en Cloud SQL | No cumple | Igual que 2.4 | No aparece con ese número: SCC pone el detector de cambios en Cloud SQL en 2.8, igual que el de rutas. Sin resolver |
+| 2.12 Logs de Cloud DNS en todas las VPC | No cumple | El único `google_dns_policy` del código es el del hub, con `enable_logging = true`: `modules/network-hub/main.tf:115-125`. Los spokes (`modules/network-spoke`) y la red de simulación (`stages/3-networks/envs/shared/onprem-sim.tf`) no tienen política | Cotejado |
+| 2.13 Cloud Asset Inventory habilitado | Cumple en el código | `cloudasset.googleapis.com` en `stages/2-security/apis.tf:16`. Prueba `api_de_asset_inventory_habilitada` | Cotejado |
+| 2.14 Access Transparency | No aplica o no verificable en el sandbox | Necesita organización | Cotejado |
+| 2.15 Access Approval | No aplica o no verificable en el sandbox | Sin evidencia en el código (ningún recurso `*access_approval*`). Se asume que depende de Access Transparency (sin confirmar) | No aparece |
+| 2.16 Logs en los balanceadores HTTP(S) | Cumple en el código | `log_config { enable = true }` en `modules/internal-lb/main.tf:82-85`; muestreo 1 por defecto (`variables.tf:207-210`). Es el único balanceador del código y es interno; en dev está apagado por defecto (`stages/5-workloads/envs/dev/variables.tf:110-113`). El balanceador global no existe | Cotejado |
 
 ### Sección 3. Networking
 
-| Control | Estado | Evidencia |
-|---|---|---|
-| 3.1 No existe la red `default` | No aplica o no verificable en el sandbox | Sin evidencia en el código: Terraform no crea ni borra esa red. El ADR 0016 dice que se borró a mano el 23 nov 2026 (dato medido por otro documento). Sin `1-org` no hay política que evite que reaparezca en un proyecto nuevo |
-| 3.2 No existen redes legacy | Cumple en el código | `auto_create_subnetworks = false` en las tres VPC del código: `modules/network-hub/main.tf:21`, `modules/network-spoke/main.tf:20`, `stages/3-networks/envs/shared/onprem-sim.tf:42` |
-| 3.3 DNSSEC en Cloud DNS | No aplica o no verificable en el sandbox | No aplica: todas las zonas son privadas (`modules/dns/main.tf:35,55,94`, `modules/network-hub/main.tf:92`). El control es para zonas públicas |
-| 3.4 Sin RSASHA1 en la llave de firma de llaves | No aplica o no verificable en el sandbox | Igual que 3.3. `CKV_GCP_17` pasa porque no hay zonas públicas que revisar |
-| 3.5 Sin RSASHA1 en la llave de firma de zona | No aplica o no verificable en el sandbox | Igual que 3.4 |
-| 3.6 SSH no abierto a internet | Cumple en el código | La política de firewall solo abre el puerto 22 al rango de IAP: `modules/firewall/main.tf:23-29`. Termina en deny-all: `main.tf:51-57`. Pruebas `iap_y_health_checks` y `existe_deny_all_con_la_prioridad_mas_baja`. La red de simulación usa reglas clásicas: 22 solo desde IAP y desde rangos privados (`stages/3-networks/envs/shared/onprem-sim.tf:12-34`). **Límites:** `CKV_GCP_2` solo evalúa las reglas clásicas de la simulación, no la política. `extra_ingress_rules` (`modules/firewall/variables.tf:67-91`) no valida orígenes; hoy ninguna raíz lo usa |
-| 3.7 RDP no abierto a internet | Cumple en el código | Misma evidencia que 3.6 (puerto 3389, `modules/firewall/main.tf:28`). La simulación no abre 3389. `CKV_GCP_3`, con el mismo límite |
-| 3.8 Flow logs en todas las subredes | No cumple | Están activos, cada 5 s y con todos los metadatos, pero al 50 %: `modules/network-spoke/main.tf:57-61`, `modules/network-hub/main.tf:63-67` (valor por defecto 0.5 en `variables.tf` de ambos; mínimo 0.5) y `onprem-sim.tf:56-60` (0.5 fijo). `CKV_GCP_26` pasa porque solo mira que existan. Las subredes proxy-only no admiten flow logs (`modules/network-spoke/main.tf:64-76`) |
-| 3.9 Sin políticas SSL débiles en balanceadores HTTPS | No aplica o no verificable en el sandbox | No aplica hoy: ninguna raíz crea un proxy HTTPS (dev usa solo HTTP: `stages/5-workloads/envs/dev/ilb.tf:10-12,56`). **Riesgo latente:** el módulo no obliga una política. `ssl_policy` es `null` por defecto (`modules/internal-lb/variables.tf:184-188`, `main.tf:112`) y con HTTPS usaría la de Google |
-| 3.10 IAP: solo tráfico desde rangos de Google | No aplica o no verificable en el sandbox | No aplica: no hay aplicación web detrás de IAP. IAP solo se usa para SSH y RDP (`modules/firewall/main.tf:23-29`) |
+| Control | Estado | Evidencia | Numeración |
+|---|---|---|---|
+| 3.1 No existe la red `default` | No aplica o no verificable en el sandbox | Sin evidencia en el código: Terraform no crea ni borra esa red. El ADR 0016 dice que se borró a mano el 23 nov 2026 (dato medido por otro documento). Sin `1-org` no hay política que evite que reaparezca en un proyecto nuevo | Cotejado |
+| 3.2 No existen redes legacy | Cumple en el código | `auto_create_subnetworks = false` en las tres VPC del código: `modules/network-hub/main.tf:21`, `modules/network-spoke/main.tf:20`, `stages/3-networks/envs/shared/onprem-sim.tf:42` | Cotejado |
+| 3.3 DNSSEC en Cloud DNS | No aplica o no verificable en el sandbox | No aplica: todas las zonas son privadas (`modules/dns/main.tf:35,55,94`, `modules/network-hub/main.tf:92`). El control es para zonas públicas | Cotejado |
+| 3.4 Sin RSASHA1 en la llave de firma de llaves | No aplica o no verificable en el sandbox | Igual que 3.3. `CKV_GCP_17` pasa porque no hay zonas públicas que revisar | Cotejado (SCC lista 3.4 y 3.5 en un solo detector de RSASHA1, sin separar los dos tipos de llave) |
+| 3.5 Sin RSASHA1 en la llave de firma de zona | No aplica o no verificable en el sandbox | Igual que 3.4 | Cotejado (SCC lista 3.4 y 3.5 en un solo detector de RSASHA1, sin separar los dos tipos de llave) |
+| 3.6 SSH no abierto a internet | Cumple en el código | La política de firewall solo abre el puerto 22 al rango de IAP: `modules/firewall/main.tf:23-29`. Termina en deny-all: `main.tf:51-57`. Pruebas `iap_y_health_checks` y `existe_deny_all_con_la_prioridad_mas_baja`. La red de simulación usa reglas clásicas: 22 solo desde IAP y desde rangos privados (`stages/3-networks/envs/shared/onprem-sim.tf:12-34`). **Límites:** `CKV_GCP_2` solo evalúa las reglas clásicas de la simulación, no la política. `extra_ingress_rules` (`modules/firewall/variables.tf:67-91`) no valida orígenes; hoy ninguna raíz lo usa | Cotejado |
+| 3.7 RDP no abierto a internet | Cumple en el código | Misma evidencia que 3.6 (puerto 3389, `modules/firewall/main.tf:28`). La simulación no abre 3389. `CKV_GCP_3`, con el mismo límite | Cotejado |
+| 3.8 Flow logs en todas las subredes | No cumple | Están activos, cada 5 s y con todos los metadatos, pero al 50 %: `modules/network-spoke/main.tf:57-61`, `modules/network-hub/main.tf:63-67` (valor por defecto 0.5 en `variables.tf` de ambos; mínimo 0.5) y `onprem-sim.tf:56-60` (0.5 fijo). `CKV_GCP_26` pasa porque solo mira que existan. Las subredes proxy-only no admiten flow logs (`modules/network-spoke/main.tf:64-76`) | Cotejado |
+| 3.9 Sin políticas SSL débiles en balanceadores HTTPS | No aplica o no verificable en el sandbox | No aplica hoy: ninguna raíz crea un proxy HTTPS (dev usa solo HTTP: `stages/5-workloads/envs/dev/ilb.tf:10-12,56`). **Riesgo latente:** el módulo no obliga una política. `ssl_policy` es `null` por defecto (`modules/internal-lb/variables.tf:184-188`, `main.tf:112`) y con HTTPS usaría la de Google | Cotejado |
+| 3.10 IAP: solo tráfico desde rangos de Google | No aplica o no verificable en el sandbox | No aplica: no hay aplicación web detrás de IAP. IAP solo se usa para SSH y RDP (`modules/firewall/main.tf:23-29`) | No aparece |
 
 ### Sección 4. Máquinas virtuales
 
 La única VM del código es el servidor LLM (`modules/llm-server`), apagado por defecto (`stages/5-workloads/envs/dev/variables.tf:70-74`). Los nodos de GKE los crea Autopilot: no están en Terraform y esta sección no los evalúa.
 
-| Control | Estado | Evidencia |
-|---|---|---|
-| 4.1 Las instancias no usan la cuenta de servicio por defecto | Cumple en el código | Cuenta propia: `modules/llm-server/main.tf:22-26` y `main.tf:64-67`. La cuenta por defecto se deshabilita: `stages/2-security/default-accounts.tf:11-15`. Pruebas `cuenta_propia_con_minimo_privilegio` y `cuentas_por_defecto_deshabilitadas`. `CKV_GCP_30` pasa |
-| 4.2 Sin cuenta por defecto con acceso total a las APIs | Cumple en el código | No usa la cuenta por defecto (ver 4.1). La cuenta propia sí lleva el alcance `cloud-platform` (`main.tf:66`); sus permisos los limita IAM (`main.tf:28-37`). `CKV_GCP_31` pasa |
-| 4.3 Bloquear llaves SSH de proyecto | Cumple en el código | `block-project-ssh-keys = "TRUE"`: `modules/llm-server/main.tf:92`. `CKV_GCP_32` pasa |
-| 4.4 OS Login habilitado en el proyecto | No cumple | Solo está en la instancia (`modules/llm-server/main.tf:91`; `CKV_GCP_34` pasa por eso). Ningún `google_compute_project_metadata*` lo pone a nivel de proyecto (grep sin resultados) |
-| 4.5 Puertos serie deshabilitados | Cumple en el código | `serial-port-enable = "FALSE"`: `modules/llm-server/main.tf:93`. `CKV_GCP_35` pasa |
-| 4.6 IP forwarding deshabilitado | Cumple en el código | `can_ip_forward = false`: `modules/llm-server/main.tf:46`. `CKV_GCP_36` pasa |
-| 4.7 Discos de VMs críticas cifrados con llave del cliente | Cumple en el código | `kms_key_self_link`: `modules/llm-server/main.tf:50`. Es CMEK (Cloud KMS), no CSEK: ver la tabla de interpretaciones. Prueba `disco_cifrado_con_llave_propia`. `CKV_GCP_38` pasa |
-| 4.8 Shielded VM | Cumple en el código | `shielded_instance_config` con los tres atributos: `modules/llm-server/main.tf:69-73`. Prueba `vm_protegida`. `CKV_GCP_39` pasa |
-| 4.9 Instancias sin IP pública | Cumple en el código | Sin `access_config`: `modules/llm-server/main.tf:59-62`. Prueba `sin_ip_publica`. `CKV_GCP_40` pasa |
-| 4.10 App Engine obliga HTTPS | No aplica o no verificable en el sandbox | No aplica: ningún `google_app_engine_*` |
-| 4.11 Confidential Computing | No cumple | Sin `confidential_instance_config` en `modules/llm-server/main.tf` (grep sin resultados) |
-| 4.12 Últimas actualizaciones del sistema operativo | No aplica o no verificable en el sandbox | Sin evidencia en el código: no hay parcheo declarado. La imagen es una familia (`debian-12`, `modules/llm-server/variables.tf:68-72`). Solo se sabe midiendo la VM |
+| Control | Estado | Evidencia | Numeración |
+|---|---|---|---|
+| 4.1 Las instancias no usan la cuenta de servicio por defecto | Cumple en el código | Cuenta propia: `modules/llm-server/main.tf:22-26` y `main.tf:64-67`. La cuenta por defecto se deshabilita: `stages/2-security/default-accounts.tf:11-15`. Pruebas `cuenta_propia_con_minimo_privilegio` y `cuentas_por_defecto_deshabilitadas`. `CKV_GCP_30` pasa | Cotejado |
+| 4.2 Sin cuenta por defecto con acceso total a las APIs | Cumple en el código | No usa la cuenta por defecto (ver 4.1). La cuenta propia sí lleva el alcance `cloud-platform` (`main.tf:66`); sus permisos los limita IAM (`main.tf:28-37`). `CKV_GCP_31` pasa | Cotejado |
+| 4.3 Bloquear llaves SSH de proyecto | Cumple en el código | `block-project-ssh-keys = "TRUE"`: `modules/llm-server/main.tf:92`. `CKV_GCP_32` pasa | Cotejado |
+| 4.4 OS Login habilitado en el proyecto | No cumple | Solo está en la instancia (`modules/llm-server/main.tf:91`; `CKV_GCP_34` pasa por eso). Ningún `google_compute_project_metadata*` lo pone a nivel de proyecto (grep sin resultados) | Cotejado |
+| 4.5 Puertos serie deshabilitados | Cumple en el código | `serial-port-enable = "FALSE"`: `modules/llm-server/main.tf:93`. `CKV_GCP_35` pasa | Cotejado |
+| 4.6 IP forwarding deshabilitado | Cumple en el código | `can_ip_forward = false`: `modules/llm-server/main.tf:46`. `CKV_GCP_36` pasa | Cotejado |
+| 4.7 Discos de VMs críticas cifrados con llave del cliente | Cumple en el código | `kms_key_self_link`: `modules/llm-server/main.tf:50`. Es CMEK (Cloud KMS), no CSEK: ver la tabla de interpretaciones. Prueba `disco_cifrado_con_llave_propia`. `CKV_GCP_38` pasa | Cotejado |
+| 4.8 Shielded VM | Cumple en el código | `shielded_instance_config` con los tres atributos: `modules/llm-server/main.tf:69-73`. Prueba `vm_protegida`. `CKV_GCP_39` pasa | Cotejado |
+| 4.9 Instancias sin IP pública | Cumple en el código | Sin `access_config`: `modules/llm-server/main.tf:59-62`. Prueba `sin_ip_publica`. `CKV_GCP_40` pasa | Cotejado |
+| 4.10 App Engine obliga HTTPS | No aplica o no verificable en el sandbox | No aplica: ningún `google_app_engine_*` | No aparece |
+| 4.11 Confidential Computing | No cumple | Sin `confidential_instance_config` en `modules/llm-server/main.tf` (grep sin resultados) | Cotejado |
+| 4.12 Últimas actualizaciones del sistema operativo | No aplica o no verificable en el sandbox | Sin evidencia en el código: no hay parcheo declarado. La imagen es una familia (`debian-12`, `modules/llm-server/variables.tf:68-72`). Solo se sabe midiendo la VM | No aparece |
 
 ### Sección 5. Storage
 
-| Control | Estado | Evidencia |
-|---|---|---|
-| 5.1 Buckets sin acceso anónimo ni público | Cumple en el código | `public_access_prevention = "enforced"`: `modules/storage/main.tf:15`, `stages/0-bootstrap/state.tf:65`. Pruebas `bucket_seguro` y `bucket_de_estado_seguro`. `CKV_GCP_114` pasa en los buckets; `CKV_GCP_28` pasa, pero evalúa los permisos de bucket, no el bucket |
-| 5.2 Acceso uniforme a nivel de bucket | Cumple en el código | `uniform_bucket_level_access = true`: `modules/storage/main.tf:14`, `stages/0-bootstrap/state.tf:64`. `CKV_GCP_29` pasa |
+| Control | Estado | Evidencia | Numeración |
+|---|---|---|---|
+| 5.1 Buckets sin acceso anónimo ni público | Cumple en el código | `public_access_prevention = "enforced"`: `modules/storage/main.tf:15`, `stages/0-bootstrap/state.tf:65`. Pruebas `bucket_seguro` y `bucket_de_estado_seguro`. `CKV_GCP_114` pasa en los buckets; `CKV_GCP_28` pasa, pero evalúa los permisos de bucket, no el bucket | Cotejado |
+| 5.2 Acceso uniforme a nivel de bucket | Cumple en el código | `uniform_bucket_level_access = true`: `modules/storage/main.tf:14`, `stages/0-bootstrap/state.tf:64`. `CKV_GCP_29` pasa | Cotejado |
 
 ### Sección 6. Cloud SQL
 
-El código solo usa PostgreSQL (`modules/cloud-sql`). Las banderas de 6.2 van sin número de control. Las líneas son de la instancia principal; la réplica de DR repite la misma lista (desde `main.tf:162`).
+El código solo usa PostgreSQL (`modules/cloud-sql`). Las banderas de 6.2 llevan el número que les da la documentación de Security Command Center (6.2.1 a 6.2.7); `cloudsql.enable_pgaudit` no aparece ahí y va sin número. Las líneas son de la instancia principal; la réplica de DR repite la misma lista (desde `main.tf:162`).
 
-| Control | Estado | Evidencia |
-|---|---|---|
-| 6.1 MySQL (todos sus controles) | No aplica o no verificable en el sandbox | No aplica: no hay instancias de MySQL |
-| PostgreSQL: `log_error_verbosity` | No aplica o no verificable en el sandbox | Sin evidencia en el código: la bandera no está (grep sin resultados). Queda el valor por defecto del motor, que solo se sabe midiendo |
-| PostgreSQL: `log_connections` en `on` | Cumple en el código | `modules/cloud-sql/main.tf:86-89`. `CKV_GCP_52` pasa |
-| PostgreSQL: `log_disconnections` en `on` | Cumple en el código | `main.tf:90-93`. `CKV_GCP_53` pasa |
-| PostgreSQL: `log_statement` definido | Cumple en el código | Valor `ddl`: `main.tf:106-109`. `CKV_GCP_111` pasa |
-| PostgreSQL: `log_min_messages` en warning o más estricto | Cumple en el código | Valor `warning`: `main.tf:110-113`. `CKV_GCP_55` pasa |
-| PostgreSQL: `log_min_error_statement` en error o más estricto | Cumple en el código | Valor `error`: `main.tf:114-117`. Prueba `banderas_cis_y_login_iam`. `CKV_GCP_109` pasa |
-| PostgreSQL: `log_min_duration_statement` en `-1` | Cumple en el código | `main.tf:118-121`. `CKV_GCP_57` pasa |
-| PostgreSQL: `cloudsql.enable_pgaudit` en `on` | Cumple en el código | `main.tf:78-81`. `CKV_GCP_110` pasa |
-| 6.3 SQL Server (todos sus controles) | No aplica o no verificable en el sandbox | No aplica: no hay instancias de SQL Server |
-| 6.4 Conexiones solo con SSL | Cumple en el código | `ssl_mode = "TRUSTED_CLIENT_CERTIFICATE_REQUIRED"`: `modules/cloud-sql/main.tf:39` y `main.tf:159`. `CKV_GCP_6` pasa |
-| 6.5 Sin redes autorizadas abiertas al mundo | Cumple en el código | No hay bloque `authorized_networks` en `modules/cloud-sql` (grep sin resultados) y no hay IP pública (ver 6.6). `CKV_GCP_11` pasa |
-| 6.6 Sin IP pública | Cumple en el código | `ipv4_enabled = false`: `main.tf:37` y `main.tf:157`. Prueba `solo_ip_privada_y_cmek`. `CKV_GCP_60` pasa |
-| 6.7 Respaldos automáticos | Cumple en el código | `backup_configuration { enabled = true }` con PITR: `main.tf:44-55`. Prueba `respaldos_y_pitr_para_rpo_de_minutos`. `CKV_GCP_14` pasa |
+| Control | Estado | Evidencia | Numeración |
+|---|---|---|---|
+| 6.1 MySQL (todos sus controles) | No aplica o no verificable en el sandbox | No aplica: no hay instancias de MySQL | Cotejado (SCC lista 6.1.1 a 6.1.3) |
+| 6.2.1 PostgreSQL: `log_error_verbosity` | No aplica o no verificable en el sandbox | Sin evidencia en el código: la bandera no está (grep sin resultados). Queda el valor por defecto del motor, que solo se sabe midiendo | Cotejado. Número añadido (decía: sin número) |
+| 6.2.2 PostgreSQL: `log_connections` en `on` | Cumple en el código | `modules/cloud-sql/main.tf:86-89`. `CKV_GCP_52` pasa | Cotejado. Número añadido (decía: sin número) |
+| 6.2.3 PostgreSQL: `log_disconnections` en `on` | Cumple en el código | `main.tf:90-93`. `CKV_GCP_53` pasa | Cotejado. Número añadido (decía: sin número) |
+| 6.2.4 PostgreSQL: `log_statement` definido | Cumple en el código | Valor `ddl`: `main.tf:106-109`. `CKV_GCP_111` pasa | Cotejado. Número añadido (decía: sin número) |
+| 6.2.5 PostgreSQL: `log_min_messages` en warning o más estricto | Cumple en el código | Valor `warning`: `main.tf:110-113`. `CKV_GCP_55` pasa | Cotejado. Número añadido (decía: sin número) |
+| 6.2.6 PostgreSQL: `log_min_error_statement` en error o más estricto | Cumple en el código | Valor `error`: `main.tf:114-117`. Prueba `banderas_cis_y_login_iam`. `CKV_GCP_109` pasa | Cotejado. Número añadido (decía: sin número) |
+| 6.2.7 PostgreSQL: `log_min_duration_statement` en `-1` | Cumple en el código | `main.tf:118-121`. `CKV_GCP_57` pasa | Cotejado. Número añadido (decía: sin número) |
+| PostgreSQL: `cloudsql.enable_pgaudit` en `on` | Cumple en el código | `main.tf:78-81`. `CKV_GCP_110` pasa | No aparece. Sigue sin número |
+| 6.3 SQL Server (todos sus controles) | No aplica o no verificable en el sandbox | No aplica: no hay instancias de SQL Server | Cotejado (SCC lista 6.3.1 a 6.3.7) |
+| 6.4 Conexiones solo con SSL | Cumple en el código | `ssl_mode = "TRUSTED_CLIENT_CERTIFICATE_REQUIRED"`: `modules/cloud-sql/main.tf:39` y `main.tf:159`. `CKV_GCP_6` pasa | Cotejado |
+| 6.5 Sin redes autorizadas abiertas al mundo | Cumple en el código | No hay bloque `authorized_networks` en `modules/cloud-sql` (grep sin resultados) y no hay IP pública (ver 6.6). `CKV_GCP_11` pasa | Cotejado |
+| 6.6 Sin IP pública | Cumple en el código | `ipv4_enabled = false`: `main.tf:37` y `main.tf:157`. Prueba `solo_ip_privada_y_cmek`. `CKV_GCP_60` pasa | Cotejado (SCC lista el mismo detector también como 6.2.9, IP privada en PostgreSQL) |
+| 6.7 Respaldos automáticos | Cumple en el código | `backup_configuration { enabled = true }` con PITR: `main.tf:44-55`. Prueba `respaldos_y_pitr_para_rpo_de_minutos`. `CKV_GCP_14` pasa | Cotejado |
 
 ### Sección 7. BigQuery
 
-| Control | Estado | Evidencia |
-|---|---|---|
-| 7.1 Datasets sin acceso anónimo ni público | No aplica o no verificable en el sandbox | No aplica: ningún `google_bigquery_*` |
-| 7.2 Tablas cifradas con CMEK | No aplica o no verificable en el sandbox | Igual que 7.1 |
-| 7.3 CMEK por defecto en los datasets | No aplica o no verificable en el sandbox | Igual que 7.1 |
+| Control | Estado | Evidencia | Numeración |
+|---|---|---|---|
+| 7.1 Datasets sin acceso anónimo ni público | No aplica o no verificable en el sandbox | No aplica: ningún `google_bigquery_*` | Cotejado |
+| 7.2 Tablas cifradas con CMEK | No aplica o no verificable en el sandbox | Igual que 7.1 | Cotejado |
+| 7.3 CMEK por defecto en los datasets | No aplica o no verificable en el sandbox | Igual que 7.1 | Cotejado |
 
 ### GKE (fuera del benchmark de Foundations, sin números, no entra al conteo)
 
@@ -260,12 +282,12 @@ Los 18 controles en "no cumple", del más barato de cerrar al más caro. **Nada 
 | 3.9 Política SSL | Cuando haya certificado: pasar una `ssl_policy` y hacerla obligatoria en el módulo |
 | 3.10 IAP | Aplica cuando exista una aplicación web detrás de IAP |
 | 4.12 Actualizaciones del sistema operativo | Definir el parcheo de la VM y medirlo |
-| PostgreSQL `log_error_verbosity` | Poner la bandera explícita en `modules/cloud-sql/main.tf`, o leer el valor en la instancia |
+| 6.2.1 PostgreSQL `log_error_verbosity` | Poner la bandera explícita en `modules/cloud-sql/main.tf`, o leer el valor en la instancia |
 
 ### Lo que este documento no demuestra
 
 - **El objetivo 4 no está medido.** Security Command Center exige organización y el sandbox no la tiene.
 - Los "cumple en el código" valen para el código. El estado real del sandbox no se consultó.
 - prod y qa no están desplegados. `1-org` y `4-projects` no están en `main`.
-- La numeración y el texto de los controles vienen de memoria: **cotejar contra el PDF oficial**.
+- **El PDF oficial del CIS no se leyó.** 68 de 75 números se cotejaron contra la documentación de Security Command Center, que es una fuente secundaria. Los otros 7 números y todos los títulos vienen de memoria: **cotejar contra el PDF oficial**.
 - Un control de checkov en verde no siempre equivale al control del CIS. Tres casos vistos: `CKV_GCP_42` pasa y 1.5 no se cumple; `CKV_GCP_26` pasa y 3.8 no se cumple; `CKV_GCP_34` pasa y 4.4 no se cumple.
