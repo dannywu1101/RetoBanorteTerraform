@@ -1,0 +1,22 @@
+# Copia este archivo como terraform.tfvars y llena los valores.
+# terraform.tfvars NO se versiona (ver .gitignore).
+#
+# OJO: esta etapa está SIN DESPLEGAR. Necesita una organización de GCP y la
+# etapa 1-org aplicada (ver README.md).
+
+state_bucket    = "TODO-salida-state_bucket-de-0-bootstrap"
+billing_account = "TODO-cuenta-de-facturacion" # TODO(Banorte): formato XXXXXX-XXXXXX-XXXXXX
+cost_center     = "TODO-centro-de-costo"       # TODO(equipo)
+
+# Proyectos (por defecto dev, qa y prod, adjuntos a la Shared VPC de su entorno).
+# attach_shared_vpc = false evita leer el estado de 3-networks/<entorno>.
+# projects = {
+#   dev  = { folder_key = "dev", attach_shared_vpc = false }
+#   qa   = { folder_key = "qa" }
+#   prod = { folder_key = "prod" }
+# }
+
+# Perímetro de prod: existe y solo audita por defecto.
+# vpc_sc_enabled   = true
+# vpc_sc_dry_run   = true
+# access_policy_id = "TODO-id-numerico-si-la-organizacion-ya-tiene-politica"
