@@ -65,7 +65,7 @@ No modules.
 | <a name="input_enable_dns_logging"></a> [enable\_dns\_logging](#input\_enable\_dns\_logging) | Crea una política de DNS que registra las consultas de la VPC del spoke (control CIS 2.12). Apagarlo deja al spoke sin logs de DNS. | `bool` | `true` | no |
 | <a name="input_enable_shared_vpc_host"></a> [enable\_shared\_vpc\_host](#input\_enable\_shared\_vpc\_host) | Convierte el proyecto en host de Shared VPC. Solo en modo landing zone: en sandbox hub y spokes comparten proyecto. | `bool` | `false` | no |
 | <a name="input_env"></a> [env](#input\_env) | Entorno del spoke: dev, qa o prod. | `string` | n/a | yes |
-| <a name="input_flow_log_sampling"></a> [flow\_log\_sampling](#input\_flow\_log\_sampling) | Fracción de flujos que se registran en VPC Flow Logs. La especificación pide 0.5 como mínimo. | `number` | `0.5` | no |
+| <a name="input_flow_log_sampling"></a> [flow\_log\_sampling](#input\_flow\_log\_sampling) | Fracción de flujos que se registran en VPC Flow Logs. 1.0 (todos) cumple el control CIS 3.8; se puede bajar hasta 0.5, el mínimo de la especificación de Banorte, y entonces el control deja de cumplirse. | `number` | `1` | no |
 | <a name="input_hub_cidr"></a> [hub\_cidr](#input\_hub\_cidr) | Bloque del hub. Solo se usa para validar que el spoke no se solape con él. | `string` | `"10.0.0.0/16"` | no |
 | <a name="input_hub_network_name"></a> [hub\_network\_name](#input\_hub\_network\_name) | Nombre de la VPC del hub; se usa para nombrar el peering del lado hub. | `string` | n/a | yes |
 | <a name="input_hub_network_self_link"></a> [hub\_network\_self\_link](#input\_hub\_network\_self\_link) | Self-link de la VPC del hub (salida network\_self\_link del módulo network-hub). | `string` | n/a | yes |
