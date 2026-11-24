@@ -3,7 +3,8 @@
 # módulo gke que el clúster principal, en la subred de DR y con la llave de
 # esa región (los datos cifrados no dependen de un keyring de us-central1).
 #
-# Cuesta mientras existe y ocupa cuota (el sandbox tiene 12 vCPU en total), por
+# Cuesta mientras existe y ocupa cuota (12 vCPU para todo el proyecto, compartidos;
+# el SSD es por región: 250 GB en us-east4, aparte de los de us-central1), por
 # eso dr_cluster_enabled es false por defecto. Se enciende para el simulacro de
 # DR con un PR que cambie ese valor (o con -var en un simulacro local) y se
 # vuelve a apagar al terminar.
