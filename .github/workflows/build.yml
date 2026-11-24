@@ -85,49 +85,72 @@ jobs:
           echo "image=$digest" >> "$GITHUB_OUTPUT"
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
 
-      # Se firma el digest, no la etiqueta: Binary Authorization solo admite
-      # imágenes referidas por digest.
-      - name: Firmar
+      # Con el almacén de imágenes actual, docker push sube un ÍNDICE: dentro van
+      # la imagen de cada plataforma y un manifiesto de procedencia. GKE comprueba
+      # la firma del digest que se le pide (el índice), pero Cloud Run resuelve el
+      # índice y comprueba el digest de la imagen de la plataforma. Por eso se
+      # firman los dos: el índice y cada imagen que contiene.
+      - name: Listar los digests a firmar
         env:
           IMAGE: ${{ steps.push.outputs.image }}
         run: |
+          docker buildx imagetools inspect --raw "$IMAGE" > "$RUNNER_TEMP/manifiesto.json"
+          echo "$IMAGE" > "$RUNNER_TEMP/a-firmar.txt"
+          jq -r --arg repo "${IMAGE%@*}" '
+            (.manifests // [])[]
+            | select((.annotations // {})["vnd.docker.reference.type"] != "attestation-manifest")
+            | $repo + "@" + .digest
+          ' "$RUNNER_TEMP/manifiesto.json" >> "$RUNNER_TEMP/a-firmar.txt"
+          if grep -v -E '@sha256:[0-9a-f]{64}$' "$RUNNER_TEMP/a-firmar.txt"; then
+            echo "::error::Hay una referencia que no es un digest"; exit 1
+          fi
+          echo "Digests a firmar: $(grep -c . "$RUNNER_TEMP/a-firmar.txt")"
+          sed 's/.*@/  /' "$RUNNER_TEMP/a-firmar.txt"
+
+      # Se firma el digest, no la etiqueta: Binary Authorization solo admite
+      # imágenes referidas por digest.
+      - name: Firmar
+        run: |
           project="${ATTESTOR#projects/}"; project="${project%%/*}"
-          # sign-and-create solo existe en la pista beta de gcloud.
-          gcloud beta container binauthz attestations sign-and-create \
-            --project="$project" \
-            --artifact-url="$IMAGE" \
-            --attestor="$ATTESTOR" \
-            --keyversion="$KEY_VERSION"
+          while read -r imagen; do
+            # sign-and-create solo existe en la pista beta de gcloud.
+            gcloud beta container binauthz attestations sign-and-create \
+              --project="$project" \
+              --artifact-url="$imagen" \
+              --attestor="$ATTESTOR" \
+              --keyversion="$KEY_VERSION"
+          done < "$RUNNER_TEMP/a-firmar.txt"
 
       # La firma recién creada tarda unos segundos en aparecer en la consulta:
       # se reintenta antes de darla por ausente.
-      - name: Comprobar la firma
+      - name: Comprobar las firmas
         env:
-          IMAGE: ${{ steps.push.outputs.image }}
           INTENTOS: "6"
           ESPERA_SEGUNDOS: "5"
         run: |
           project="${ATTESTOR#projects/}"; project="${project%%/*}"
-          n=0
-          for intento in $(seq 1 "$INTENTOS"); do
-            # La salida va a un archivo para que un error de gcloud (p. ej. de
-            # permisos) detenga el paso y no se confunda con "no hay firma".
-            # gcloud va como comando suelto, sin if, || ni tubería: así bash -e
-            # corta el paso al primer error, sin reintentar.
-            gcloud container binauthz attestations list \
-              --project="$project" \
-              --artifact-url="$IMAGE" \
-              --attestor="$ATTESTOR" \
-              --format='value(name)' > "$RUNNER_TEMP/firmas.txt"
-            n=$(grep -c . "$RUNNER_TEMP/firmas.txt" || true)
-            if [ "$n" -ge 1 ]; then break; fi
-            if [ "$intento" -lt "$INTENTOS" ]; then
-              echo "Intento $intento de $INTENTOS: la firma aún no aparece; se espera $ESPERA_SEGUNDOS s"
-              sleep "$ESPERA_SEGUNDOS"
-            fi
-          done
-          if [ "$n" -lt 1 ]; then echo "::error::La imagen no tiene firma"; exit 1; fi
-          echo "Firmas encontradas: $n"
+          while read -r imagen; do
+            n=0
+            for intento in $(seq 1 "$INTENTOS"); do
+              # La salida va a un archivo para que un error de gcloud (p. ej. de
+              # permisos) detenga el paso y no se confunda con "no hay firma".
+              # gcloud va como comando suelto, sin if, || ni tubería: así bash -e
+              # corta el paso al primer error, sin reintentar.
+              gcloud container binauthz attestations list \
+                --project="$project" \
+                --artifact-url="$imagen" \
+                --attestor="$ATTESTOR" \
+                --format='value(name)' > "$RUNNER_TEMP/firmas.txt"
+              n=$(grep -c . "$RUNNER_TEMP/firmas.txt" || true)
+              if [ "$n" -ge 1 ]; then break; fi
+              if [ "$intento" -lt "$INTENTOS" ]; then
+                echo "Intento $intento de $INTENTOS: la firma de ${imagen##*@} aún no aparece; se espera $ESPERA_SEGUNDOS s"
+                sleep "$ESPERA_SEGUNDOS"
+              fi
+            done
+            if [ "$n" -lt 1 ]; then echo "::error::${imagen##*@} no tiene firma"; exit 1; fi
+            echo "${imagen##*@}: $n firma(s)"
+          done < "$RUNNER_TEMP/a-firmar.txt"
 
       - name: Resumen
         env:
@@ -142,6 +165,7 @@ jobs:
             echo "| Etiqueta | \`$TAG\` |"
             echo "| Digest (úsalo para desplegar) | \`${IMAGE##*@}\` |"
             echo "| Attestor | \`${ATTESTOR##*/}\` |"
+            echo "| Digests firmados (índice e imágenes de plataforma) | $(grep -c . "$RUNNER_TEMP/a-firmar.txt") |"
           } >> "$GITHUB_STEP_SUMMARY"
 
   deploy-dev:
