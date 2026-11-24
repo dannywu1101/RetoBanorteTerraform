@@ -1,0 +1,24 @@
+# Copia este archivo como terraform.tfvars y llena los valores.
+# terraform.tfvars NO se versiona (ver .gitignore).
+#
+# Esta raíz está SIN DESPLEGAR: no hay organización de GCP (ver README.md).
+# Ningún valor de aquí es real.
+
+org_id          = "TODO-id-numerico-de-la-organizacion" # TODO(Banorte): decisión pendiente 3
+billing_account = "TODO-cuenta-de-facturacion"          # TODO(Banorte): decisión pendiente 3
+groups_domain   = "TODO-dominio-de-los-grupos"          # TODO(Banorte): decisión pendiente 4
+cost_center     = "TODO-centro-de-costo"                # TODO(equipo)
+state_bucket    = "TODO-salida-state_bucket-de-0-bootstrap"
+
+# TODO(Banorte): integrantes reales de cada grupo (decisión pendiente 4).
+# Si los grupos los administra Banorte: manage_groups = false y group_members = {}.
+group_members = {
+  gcp-org-admins       = ["TODO-correo"]
+  gcp-red-admins       = ["TODO-correo"]
+  gcp-seguridad-admins = ["TODO-correo"]
+  gcp-desarrolladores  = ["TODO-correo"]
+}
+
+# manage_groups      = true
+# pipeline_org_roles = [] # TODO(equipo): roles de organización de la cuenta de apply
+# log_retention_days = 30
