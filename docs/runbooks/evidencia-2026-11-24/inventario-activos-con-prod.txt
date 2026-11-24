@@ -1,0 +1,79 @@
+== Estado de Terraform
+  bootstrap
+  security
+  shared
+  dev
+  qa
+  prod
+  workloads-dev
+  workloads-prod
+  observability
+== Cloud Asset Inventory
+
+Activos en el inventario: 1973
+Recursos en el estado:    297  (raíces: bootstrap, dev, observability, prod, qa, security, shared, workloads-dev, workloads-prod)
+
+== administrado: 131
+    30  cloudkms.googleapis.com/CryptoKey
+    21  serviceusage.googleapis.com/Service
+    10  compute.googleapis.com/Subnetwork
+     9  iam.googleapis.com/ServiceAccount
+     7  cloudkms.googleapis.com/KeyRing
+     6  dns.googleapis.com/ManagedZone
+     5  compute.googleapis.com/Router
+     4  storage.googleapis.com/Bucket
+     4  compute.googleapis.com/FirewallPolicy
+     4  compute.googleapis.com/Network
+     4  monitoring.googleapis.com/AlertPolicy
+     3  sqladmin.googleapis.com/Instance
+     3  servicenetworking.googleapis.com/Connection
+     3  compute.googleapis.com/Address
+     2  container.googleapis.com/Cluster
+     2  artifactregistry.googleapis.com/Repository
+     2  monitoring.googleapis.com/Dashboard
+     1  binaryauthorization.googleapis.com/Attestor
+     1  monitoring.googleapis.com/NotificationChannel
+     1  secretmanager.googleapis.com/Secret
+     1  dns.googleapis.com/Policy
+     1  compute.googleapis.com/Route
+     1  compute.googleapis.com/Project
+     1  cloudresourcemanager.googleapis.com/Project
+     1  iam.googleapis.com/WorkloadIdentityPool
+     1  binaryauthorization.googleapis.com/Policy
+     1  iam.googleapis.com/WorkloadIdentityPoolProvider
+     1  logging.googleapis.com/LogSink
+     1  iam.googleapis.com/Role
+
+== kubernetes: 1275
+
+== derivado: 567
+   306  DNS interno que crea GKE
+    66  imagen o paquete que publica el workflow Build
+    42  ruta automática de una VPC administrada
+    33  API habilitada fuera de Terraform
+    30  versión de una llave administrada
+    18  registro o regla dentro de una zona DNS
+    16  respaldo de Cloud SQL
+    10  grupo de nodos que crea Autopilot
+     9  ajuste por zona que crea Compute Engine
+     8  catálogo interno de Google
+     6  fleet por defecto o función que Google activa sola
+     5  Service Directory que crea GKE (Private Service Connect)
+     4  sink o bucket de logs por defecto de Google
+     4  regla que crea GKE para su clúster
+     4  tema que crea Container Analysis
+     3  almacén de trazas por defecto de Google
+     2  dirección que crea Cloud NAT o Cloud DNS
+     1  facturación del proyecto
+
+== indice_viejo: 0
+
+== no_administrado: 0
+
+APIs habilitadas fuera de Terraform (33): analyticshub, apptopology, autoscaling, backupdr, bigquery, bigqueryconnection, bigquerydatapolicy, bigquerydatatransfer, bigquerymigration, bigqueryreservation, bigquerystorage, cloudapis, cloudtrace, containerfilesystem, containerregistry, dataform, dataplex, datastore, deploymentmanager, file, gkebackup, gkeconnect, logging, monitoring, multiclustermetering, networkconnectivity, oslogin, pubsub, servicemanagement, sql-component, storage-api, storage-component, telemetry
+
+== permisos a nivel de proyecto: 79 vivos, 60 en el estado, 60 coinciden, 0 solo en el estado
+  fuera del estado, agente de servicio de Google: 18  (roles/anthosconfigmanagement.serviceAgent, roles/artifactregistry.serviceAgent, roles/binaryauthorization.serviceAgent, roles/compute.instanceGroupManagerServiceAgent, roles/compute.serviceAgent, roles/container.defaultNodeServiceAgent, roles/container.serviceAgent, roles/containeranalysis.ServiceAgent, roles/containerregistry.ServiceAgent, roles/editor, roles/file.serviceAgent, roles/gkehub.serviceAgent, roles/logging.serviceAgent, roles/multiclustermetering.serviceAgent, roles/pubsub.serviceAgent, roles/redis.serviceAgent, roles/run.serviceAgent, roles/servicenetworking.serviceAgent)
+  fuera del estado, persona: 1  (roles/owner)
+
+Sin administrar: 0
