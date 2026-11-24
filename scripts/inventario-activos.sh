@@ -20,11 +20,17 @@
 # Los datos bajados SÍ los contienen; por eso van a una carpeta temporal que se
 # borra al terminar, salvo con --guardar.
 #
+# Compara, además de los activos: los permisos del proyecto y los de cada
+# recurso (search-all-iam-policies), las reglas de las políticas de firewall de
+# red y los objetos de Kubernetes de cada clúster (con kubectl, si hay
+# credenciales: gcloud container clusters get-credentials ... --dns-endpoint).
+# De Kubernetes solo se guardan kind, apiVersion y metadata: nunca los datos de
+# los Secret ni de los ConfigMap.
+#
 # Límites conocidos (detalle en docs/runbooks/inventario-activos-2026-11-23.md):
 #   - El índice de Asset Inventory puede tardar horas en reflejar un borrado.
-#   - Solo compara los permisos a nivel de proyecto, no los de cada recurso.
-#   - No compara las reglas dentro de las políticas de firewall ni los objetos
-#     de Kubernetes.
+#   - No compara las condiciones de IAM, los peerings, Cloud NAT ni quién
+#     habilitó cada API.
 
 set -uo pipefail
 
@@ -79,6 +85,7 @@ dev:stages/3-networks/envs/dev
 qa:stages/3-networks/envs/qa
 prod:stages/3-networks/envs/prod
 workloads-dev:stages/5-workloads/envs/dev
+workloads-qa:stages/5-workloads/envs/qa
 workloads-prod:stages/5-workloads/envs/prod
 observability:stages/6-observability
 "
@@ -113,6 +120,47 @@ fi
 if ! gcloud compute routes list --project "$PROYECTO" --format=json > "$DATOS/rutas.json" 2> "$DATOS/err.txt"; then
   error "no se pudieron listar las rutas"; ocultar < "$DATOS/err.txt" >&2; exit 1
 fi
+if ! gcloud asset search-all-iam-policies --scope="projects/$PROYECTO" --format=json \
+  > "$DATOS/iam_recursos.json" 2> "$DATOS/err.txt"; then
+  error "falló la búsqueda de permisos por recurso"; ocultar < "$DATOS/err.txt" >&2; exit 1
+fi
+# Sin --global ni --region: lista las globales y las regionales.
+if ! gcloud compute network-firewall-policies list --project "$PROYECTO" --format=json \
+  > "$DATOS/firewall.json" 2> "$DATOS/err.txt"; then
+  error "no se pudieron listar las políticas de firewall"; ocultar < "$DATOS/err.txt" >&2; exit 1
+fi
+
+echo "== Kubernetes"
+# Un clúster sin contexto en el kubeconfig, o sin kubectl, se informa como no
+# comparado; no es un error. El nombre del contexto lleva el ID del proyecto:
+# nunca se imprime.
+mkdir -p "$DATOS/k8s"
+while IFS=$'\t' read -r cluster ubicacion; do
+  [ -n "$cluster" ] || continue
+  destino="$DATOS/k8s/$cluster"
+  mkdir -p "$destino"
+  contexto="gke_${PROYECTO}_${ubicacion}_${cluster}"
+  if ! command -v kubectl >/dev/null 2>&1 \
+    || ! kubectl config get-contexts -o name 2>/dev/null | grep -qxF "$contexto" \
+    || ! kubectl --context "$contexto" get --raw /version >/dev/null 2>&1; then
+    touch "$destino/SIN_CREDENCIALES"
+    echo "  $cluster: sin credenciales, no se compara"
+    continue
+  fi
+  # Los eventos (efímeros) y las métricas (copias de nodos y pods) no cuentan.
+  tipos="$(kubectl --context "$contexto" api-resources --verbs=list -o name 2>/dev/null \
+    | grep -vE '^(events|events\.events\.k8s\.io|componentstatuses|.*\.metrics\.k8s\.io)$')"
+  for tipo in $tipos; do
+    if kubectl --context "$contexto" get "$tipo" -A -o json --show-managed-fields 2>/dev/null \
+      | python3 "$RAIZ/scripts/inventario_activos.py" recortar-k8s > "$destino/$tipo.json" 2>/dev/null; then
+      :
+    else
+      rm -f "$destino/$tipo.json"
+      echo "$tipo" >> "$destino/fallos.txt"
+    fi
+  done
+  echo "  $cluster: $(echo "$tipos" | wc -w | tr -d ' ') tipos"
+done < <(python3 -c 'import json,sys; [print(c["name"], c["location"], sep="\t") for c in json.load(open(sys.argv[1]))]' "$DATOS/clusters.json")
 
 echo
 python3 "$RAIZ/scripts/inventario_activos.py" "$DATOS" "$PROYECTO" $ESTRICTO
