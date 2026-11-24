@@ -1,5 +1,6 @@
 # 5-workloads / prod: cómputo y datos de producción.
 #   - GKE Autopilot privado en la subred de prod (us-central1)
+#   - Clúster de DR en us-east4, apagado por defecto (dr.tf)
 #   - Cloud SQL PostgreSQL con IP privada, alta disponibilidad regional y
 #     réplica de DR en us-east4 (RPO ≤ 15 min, RTO ≤ 4 h; ver
 #     docs/runbooks/conmutacion-dr.md)

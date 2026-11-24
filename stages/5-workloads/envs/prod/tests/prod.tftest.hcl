@@ -16,6 +16,10 @@ override_data {
           self_link             = "https://www.googleapis.com/compute/v1/projects/bnt-sandbox-test/regions/us-central1/subnetworks/bnt-prod-net-spoke-usc1-snet"
           secondary_range_names = ["gke-pods", "gke-services"]
         }
+        use4 = {
+          self_link             = "https://www.googleapis.com/compute/v1/projects/bnt-sandbox-test/regions/us-east4/subnetworks/bnt-prod-net-spoke-use4-snet"
+          secondary_range_names = ["gke-pods", "gke-services"]
+        }
       }
     }
   }
@@ -139,4 +143,114 @@ run "falla_si_se_abre_un_rango" {
   }
 
   expect_failures = [var.master_authorized_cidrs]
+}
+
+# --- Clúster de DR en us-east4 (dr.tf) ---
+
+run "cluster_de_dr_apagado_por_defecto" {
+  command = plan
+
+  assert {
+    condition     = var.dr_cluster_enabled == false && length(module.gke_dr) == 0
+    error_message = "El clúster de DR cuesta y ocupa cuota: debe estar apagado por defecto."
+  }
+
+  assert {
+    condition     = output.gke_dr_cluster == null
+    error_message = "Sin clúster de DR la salida debe ser null."
+  }
+}
+
+run "cluster_de_dr_encendido" {
+  command = plan
+
+  variables {
+    dr_cluster_enabled = true
+  }
+
+  assert {
+    condition     = length(module.gke_dr) == 1 && module.gke_dr[0].cluster_name == "bnt-prod-app-gke-dr"
+    error_message = "Encendido, debe haber un clúster de DR llamado bnt-prod-app-gke-dr."
+  }
+
+  assert {
+    condition     = module.gke_dr[0].cluster_name != module.gke.cluster_name
+    error_message = "El clúster de DR no puede compartir nombre con el principal (la cuenta de nodos distinta la cubre la prueba del módulo gke)."
+  }
+
+  assert {
+    condition     = local.dr_region == "us-east4" && local.dr_subnet.self_link == "https://www.googleapis.com/compute/v1/projects/bnt-sandbox-test/regions/us-east4/subnetworks/bnt-prod-net-spoke-use4-snet"
+    error_message = "El clúster de DR debe vivir en us-east4, en la subred de DR."
+  }
+
+  assert {
+    condition     = local.dr_keys["gke"] == "projects/bnt-sandbox-test/locations/us-east4/keyRings/bnt-prod-sec-use4-kr/cryptoKeys/gke"
+    error_message = "El clúster de DR debe cifrar con la llave gke del keyring de us-east4."
+  }
+
+  # El clúster principal no cambia de sitio ni de llave.
+  assert {
+    condition     = module.gke.cluster_name == "bnt-prod-app-gke" && local.keys["gke"] == "projects/bnt-sandbox-test/locations/us-central1/keyRings/bnt-prod-sec-usc1-kr/cryptoKeys/gke"
+    error_message = "Encender el DR no debe tocar el clúster principal."
+  }
+
+  # Workload Identity: el pool es por proyecto, así que el mismo permiso sirve
+  # para la cuenta app/app de los dos clústeres. No debe aparecer otro miembro.
+  assert {
+    condition     = module.gke_dr[0].workload_identity_pool == module.gke.workload_identity_pool && google_service_account_iam_member.app_workload_identity.member == "serviceAccount:bnt-sandbox-test.svc.id.goog[app/app]"
+    error_message = "La cuenta de la app debe poder usarse desde el clúster de DR con el permiso existente."
+  }
+}
+
+run "cluster_de_dr_privado" {
+  command = plan
+
+  variables {
+    dr_cluster_enabled = true
+  }
+
+  # Privado (nodos sin IP pública, plano de control sin redes autorizadas y
+  # endpoint DNS cerrado) lo fija el módulo gke y lo cubren sus pruebas; aquí
+  # se comprueba que la raíz no lo abre.
+  assert {
+    condition     = length(var.master_authorized_cidrs) == 0
+    error_message = "Por defecto nadie desde internet puede usar kubectl contra el clúster de DR."
+  }
+
+  assert {
+    condition     = var.deletion_protection
+    error_message = "El clúster de DR hereda la protección contra borrado de prod."
+  }
+}
+
+run "falla_si_la_red_de_dr_no_tiene_rangos_de_gke" {
+  command = plan
+
+  variables {
+    dr_cluster_enabled = true
+  }
+
+  override_data {
+    target = data.terraform_remote_state.network
+    values = {
+      outputs = {
+        project_id             = "bnt-sandbox-test"
+        network_id             = "projects/bnt-sandbox-test/global/networks/bnt-prod-net-spoke-vpc"
+        network_self_link      = "https://www.googleapis.com/compute/v1/projects/bnt-sandbox-test/global/networks/bnt-prod-net-spoke-vpc"
+        psa_connection_peering = "servicenetworking-googleapis-com"
+        subnets = {
+          usc1 = {
+            self_link             = "https://www.googleapis.com/compute/v1/projects/bnt-sandbox-test/regions/us-central1/subnetworks/bnt-prod-net-spoke-usc1-snet"
+            secondary_range_names = ["gke-pods", "gke-services"]
+          }
+          use4 = {
+            self_link             = "https://www.googleapis.com/compute/v1/projects/bnt-sandbox-test/regions/us-east4/subnetworks/bnt-prod-net-spoke-use4-snet"
+            secondary_range_names = []
+          }
+        }
+      }
+    }
+  }
+
+  expect_failures = [output.gke_dr_cluster]
 }
