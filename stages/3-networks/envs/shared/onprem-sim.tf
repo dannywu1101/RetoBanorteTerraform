@@ -60,6 +60,24 @@ resource "google_compute_subnetwork" "sim" {
   }
 }
 
+# Logs de consultas DNS de la VPC simulada (control CIS 2.12). Cloud DNS solo
+# registra las consultas de una VPC con una política que tenga enable_logging;
+# las del hub y los spokes ya la tienen. Sin reenvío entrante: nadie le pregunta
+# a esta VPC. Mismo count que la red: sin simulación no se crea nada.
+resource "google_dns_policy" "sim" {
+  count = local.sim_enabled ? 1 : 0
+
+  project                   = var.hub_project_id
+  name                      = "${local.sim_prefix}-dns-logging-policy"
+  description               = "Registra las consultas DNS de la VPC simulada de la oficina"
+  enable_inbound_forwarding = false
+  enable_logging            = true
+
+  networks {
+    network_url = google_compute_network.sim[0].id
+  }
+}
+
 # Hace el papel del router de la oficina: habla BGP con el hub con el ASN on-prem.
 resource "google_compute_router" "sim" {
   count = local.sim_enabled ? 1 : 0
