@@ -4,6 +4,7 @@ locals {
 }
 
 resource "google_project" "this" {
+  #checkov:skip=CKV2_GCP_5: los logs de auditoría (ADMIN_READ, DATA_READ, DATA_WRITE) se configuran para toda la organización en 1-org (google_organization_iam_audit_config) y los proyectos los heredan; repetirlos por proyecto duplicaría la configuración.
   name       = local.project_id
   project_id = local.project_id
   folder_id  = var.folder_id
