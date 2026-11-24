@@ -20,6 +20,10 @@ env:
   TF_VAR_cost_center: ${{ vars.COST_CENTER }}
   TF_VAR_state_bucket: ${{ vars.TF_STATE_BUCKET }}
   TF_VAR_notification_email: ${{ vars.NOTIFICATION_EMAIL }}
+  # Solo la usa 5-workloads/prod (las demás raíces la ignoran). Vacía = nombre
+  # normal de Cloud SQL. En el sandbox, tras destruir prod, el nombre queda
+  # bloqueado unos 7 días y hace falta un sufijo nuevo.
+  TF_VAR_sql_name_suffix: ${{ vars.PROD_SQL_NAME_SUFFIX }}
 
 jobs:
   drift:
