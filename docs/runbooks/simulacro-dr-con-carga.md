@@ -1,0 +1,317 @@
+# Runbook — simulacro de DR con carga
+
+> **NUNCA EJECUTADO.** Escrito el 24 de noviembre de 2026. Las herramientas
+> (`app/drill/`, `scripts/simulacro-*`) se probaron **solo en local**: el
+> escritor contra un PostgreSQL local, el generador de tráfico contra un
+> servidor HTTP local y el script de medición con datos ficticios. Nada se
+> probó contra GCP. Hay **cuatro bloqueos** (sección 3) que el dueño tiene que
+> resolver antes de gastar en levantar prod.
+
+Sigue al [simulacro del 22 de noviembre](simulacro-dr-2026-11-22.md), que se
+hizo **sin carga** (RPO 4.5 s por la métrica de atraso; promoción en 36 s) y
+complementa a [conmutacion-dr.md](conmutacion-dr.md).
+
+**Meta:** con tráfico constante contra la aplicación y escrituras continuas a
+Cloud SQL, cortar us-central1, promover la réplica, tener la app arriba en
+us-east4 y medir RPO, RTO y el porcentaje de solicitudes fallidas.
+
+## 1. Qué se mide (y por qué son medidas separadas)
+
+La aplicación de demostración (`app/demo/`) es una página estática en nginx:
+**no tiene ningún endpoint que lea o escriba la base**. Por eso "la app arriba"
+y "los datos" se miden por separado, con dos cargas distintas:
+
+| Medida | Carga | Definición exacta (`scripts/simulacro_medir.py`) |
+|---|---|---|
+| **RPO (filas)** | escritor (`app/drill/writer.sh`) | filas que el escritor de us-central1 vio **confirmadas** con hora ≤ corte y que **no** están en la base promovida |
+| **RPO (s)** | igual | de la última fila conservada antes del primer hueco a la última fila perdida; 0 si no se perdió nada |
+| **RTO de datos** | escritor de DR | del corte al primer `INSERT` confirmado en la base promovida |
+| **RTO de la app** | tráfico (`app/drill/traffic.py`) | del corte a la primera respuesta 2xx medida en us-east4 |
+| **Solicitudes fallidas (%)** | tráfico | en la ventana [corte, corte + `--window-s`], solicitudes de us-east4 que no fueron 2xx |
+
+- **"Confirmada"** quiere decir que `psql` salió con 0 (resultado `ok`) o que la
+  fila ya existía al reintentar (`dup`: el intento anterior sí se guardó). La
+  fuente de verdad es el registro del escritor, no una consulta posterior. El
+  volcado de la primaria (`primary.csv`) sirve solo como cruce.
+- **Filas confirmadas después del corte:** el escritor de us-central1 sigue
+  vivo unos segundos (la primaria no se apaga, sección 2). Esas filas se
+  reportan aparte y **no cuentan** para el RPO.
+- **El RTO de datos y el de la app no se pueden sumar ni comparar** como si
+  fueran uno solo: miden caminos distintos. Una app real que use la base
+  tendría un RTO de al menos el mayor de los dos.
+- **Las fallidas son casi una función del RTO.** No hay un punto de entrada
+  común a las dos regiones (sección 3, bloqueo 5). Cada clúster tiene su
+  propio generador, y la medición supone un cliente que cambia a us-east4
+  justo en el corte, que es lo más favorable. Así que el porcentaje sale
+  ≈ RTO de la app / ventana. Lo que sí aporta son los errores **después** de la
+  recuperación.
+
+El script sale con código 2 y escribe `SIN RECUPERACIÓN` si la app (o los
+datos, con `--dr-writes`) no volvió dentro de lo registrado; con 1 si los
+archivos no sirven.
+
+## 2. Qué significa "cortar us-central1"
+
+Una región real no se puede tirar. Fuentes consultadas el **2026-11-24**:
+
+| Página oficial | Qué dice (paráfrasis) |
+|---|---|
+| [Start, stop, and restart instances](https://docs.cloud.google.com/sql/docs/postgres/start-stop-restart-instance) | Detener es poner la política de activación en `NEVER`. `NEVER` no se admite en réplicas de lectura y una réplica no se puede detener. **No dice** si se puede detener una primaria que tiene réplicas ni qué les pasa |
+| [Manage read replicas](https://docs.cloud.google.com/sql/docs/postgres/replication/manage-replicas) | Deshabilitar la replicación (`--no-enable-database-replication`) no detiene la réplica: queda de solo lectura y deja de seguir a la primaria. Se puede volver a habilitar, borrar o **promover**. Promover detiene la replicación y la convierte en primaria independiente. Si la primaria sigue viva, la guía pide parar las escrituras y esperar atraso 0 (eso es una migración planeada, no un desastre) |
+| [Cross-region replicas](https://docs.cloud.google.com/sql/docs/postgres/replication/cross-region-replicas) | La promoción es manual. La réplica promovida **conserva su nombre**. Después hay que recrear las réplicas. La conmutación automática a una "réplica de DR" (replica failover / switchover) se documenta **solo para Enterprise Plus**; prod usa `ENTERPRISE` (`modules/cloud-sql/main.tf`) |
+
+**Definición que usa este simulacro.** `T_corte` es la hora de inicio, según
+Google, de la operación que deshabilita la replicación:
+
+1. `gcloud sql instances patch <réplica> --no-enable-database-replication`. La
+   réplica se congela con lo que tenía. Es lo más parecido a "la primaria
+   desapareció": lo confirmado en la primaria que no alcanzó a llegar se
+   pierde.
+2. Desde `T_corte`, us-central1 **cuenta como caída**. La medición ignora su
+   tráfico y no cuenta como RPO las filas que el escritor confirme después.
+3. Se promueve la réplica, ya congelada.
+
+`T_corte` se toma de `gcloud sql operations list` (`startTime`) y no del reloj
+de quien opera. Así el RTO compara relojes de Google: los pods de GKE y Cloud
+SQL. Es conservador: lo que la réplica recibió entre el inicio y el fin de la
+operación aparece como "después del corte, presentes".
+
+**Reversible hasta la promoción.** El paso 1 se deshace con
+`--enable-database-replication`. El paso 3 **no se deshace**; ver la sección 7.
+
+**Alternativas descartadas:**
+
+| Alternativa | Por qué no |
+|---|---|
+| Detener la primaria (`NEVER`) | No está documentado para una primaria con réplicas (no confirmado). Además la primaria viva hace falta para el cruce del RPO, y sería un cambio a mano en prod que Terraform vería como deriva |
+| Promover directo, sin congelar | La promoción tarda ~36 s (22 nov). En ese lapso no se sabe en qué instante dejó de replicar, y el RPO quedaría borroso |
+| Quitar la red autorizada | No aplica: Cloud SQL solo tiene IP privada y no hay redes autorizadas |
+| Escalar la app de us-central1 a 0 | Config Sync lo revierte en menos de 20 s (prueba del 23 nov, ADR 0014). Y no toca la base |
+
+**Lo que este corte NO simula:**
+
+- La red, el plano de control de GKE, Cloud NAT y el DNS de us-central1 siguen funcionando.
+- **Artifact Registry** (imágenes y paquete de GitOps), el **bucket de estado** y el keyring **`common-usc1`** (llave de firma, llaves de los repositorios) viven en us-central1 y siguen disponibles. En una caída real, el clúster de DR **no podría jalar imágenes** de ahí. Es un hueco de diseño, no del simulacro.
+- Los clientes: no hay balanceador global ni DNS que cambie de región (bloqueo 5).
+- El atraso de la réplica bajo una falla real: aquí la primaria nunca se degrada.
+- El regreso a us-central1 (paso 6 de `conmutacion-dr.md`).
+
+## 3. Bloqueos: decisiones del dueño antes del simulacro
+
+Nada de esto se cambió. Cada punto es una decisión.
+
+### Bloqueo 1 — Binary Authorization bloquea las imágenes del simulacro
+
+- La política (`stages/2-security/binauthz.tf`, `modules/binary-authorization/main.tf`) tiene solo una regla por defecto (`REQUIRE_ATTESTATION` + `ENFORCE`) y reglas por clúster: dev en `DRYRUN`, y **ni prod ni el de DR están exentos**. No hay excepción por espacio de nombres ni lista de imágenes permitidas (`admissionWhitelistPatterns`).
+- Las 3 imágenes de `app/drill/images.env` son públicas y oficiales (proxy, postgres, python), fijadas por digest, y **no llevan nuestra firma**. La política de sistema de Google (`global_policy_evaluation_mode = ENABLE`) exime imágenes de sistema de GKE. La [referencia de la política](https://docs.cloud.google.com/binary-authorization/docs/policy-yaml-reference) no lista `gcr.io/cloud-sql-connectors`: **hay que suponer que también se bloquea**.
+
+| Opción | Efecto |
+|---|---|
+| **A (recomendada)** Copiar las 3 imágenes a `bnt-common-images` y firmarlas (el índice **y** cada plataforma, como hace el workflow Build) | No debilita la política. El workflow Build solo construye `app/demo`: hace falta cambiarlo o crear uno para el simulacro. Después se pasan los digests nuevos por `PROXY_IMAGE`, `WRITER_IMAGE` y `TRAFFIC_IMAGE` |
+| B Regla `DRYRUN` temporal para los clústeres de prod en el simulacro | Cambia la política de prod, aunque sea por PR. El simulacro dejaría de probar que prod solo corre imágenes firmadas |
+| C `admissionWhitelistPatterns` con esos digests | También es cambiar la política. Más angosto que B |
+
+### Bloqueo 2 — Cómo se llega a los clústeres de prod
+
+El simulacro necesita `kubectl apply` (cargas), `kubectl logs` y `kubectl exec`
+(exportar) en **los dos** clústeres. El de prod tiene el endpoint cerrado: no
+tiene `deploy_from_pipeline` (eso existe solo en dev, ADR 0013) y el
+despliegue es por GitOps (ADR 0014). El de DR (PR #99) tampoco tiene Config
+Sync conectado.
+
+| Opción | Choque |
+|---|---|
+| A Variable nueva en `5-workloads/prod` que abra el endpoint DNS con IAM durante el simulacro, aplicada por el pipeline | Es un cambio de Terraform en prod (no existe hoy). Abrir y cerrar pasa cada vez por la aprobación de `workloads-prod` |
+| B Una /32 temporal en `master_authorized_cidrs` (la variable ya existe en prod y se hereda al de DR) con un apply **local** | **Choca con "nada se aplica a mano en prod"** (CLAUDE.md §5). Es lo que se hizo en la prueba de GitOps del 23 nov |
+| C Meter las cargas en el paquete de GitOps | Hace falta cambiar el job `publicar-paquete`. Config Sync no está en el clúster de DR. Y `logs` y `exec` siguen necesitando acceso. Respaldo: los registros también llegan a Cloud Logging |
+
+**No se decide aquí.** Con B, el comando lleva `-var` y al terminar se vuelve a
+aplicar vacío, como dice `variables.tf`.
+
+### Bloqueo 3 — El usuario IAM de la app no puede crear la tabla
+
+- El módulo `cloud-sql` crea la base `app` y el usuario IAM de `bnt-prod-app`, sin roles de base de datos. La [documentación de usuarios](https://docs.cloud.google.com/sql/docs/postgres/users) dice que un usuario IAM no recibe ningún rol de forma automática.
+- Desde PostgreSQL 15, `PUBLIC` no tiene `CREATE` en el esquema `public`.
+- El repo no tiene usuario integrado ni contraseña.
+- **Sin verificar en GCP**, pero lo esperado es que `CREATE TABLE` como `bnt-prod-app` falle.
+- Las tablas temporales no sirven: no se replican.
+
+`app/drill/sql/schema.sql` tiene la tabla y el `GRANT`. Alguien con
+`cloudsqlsuperuser` tiene que correrlo **una vez** en la primaria.
+
+| Opción | Choque |
+|---|---|
+| A Dar un rol de base al usuario IAM desde Terraform | Falta confirmar que `google_sql_user` en el proveedor 6.50.0 acepta roles de base de datos (no verificado). Un rol amplio para la app es más privilegio del que necesita |
+| B Poner una contraseña temporal a `postgres` con `gcloud sql users set-password`, correr `schema.sql` y quitarla | Paso a mano en prod con un secreto, aunque sea por minutos |
+
+### Bloqueo 4 — La app de demostración no usa la base
+
+Por eso hay dos RTO (sección 1). Si el dueño quiere un solo RTO de punta a
+punta, hace falta una app con un endpoint que lea la base, y eso es desarrollo
+de aplicación (fuera de alcance del reto).
+
+### Bloqueo 5 — No hay un punto de entrada común a las dos regiones
+
+- No hay dominio ni balanceador global (ADR 0009), y prod no tiene balanceador interno.
+- El `Service` `demo` es `ClusterIP`.
+- **No** se usa `Service type: LoadBalancer`: crearía reglas de reenvío fuera de Terraform y rompería el inventario de activos (ADR 0016).
+- Se usa un generador por clúster contra su `Service` local. Consecuencia: las fallidas ≈ RTO / ventana (sección 1).
+
+### Además: la app tiene que llegar al clúster de DR
+
+El paquete de GitOps no está conectado en el clúster de DR. La app (`demo`,
+ya firmada) llega por el mismo camino que se elija en el bloqueo 2.
+
+**Variante en frío (la que se mide):** `demo` **no** corre en us-east4 antes
+del corte y se despliega en `T_corte`. Ese es el RTO honesto. En caliente
+(desplegada desde antes), el RTO de la app sale ≈ 0 y no mide nada.
+
+## 4. Cuota (medida el 24 nov 2026) y costo
+
+- **vCPU:** 12 para **todo el proyecto**, compartidos entre regiones.
+- **SSD:** 250 GB **por región**. Cada nodo de Autopilot usa 100 GB.
+- **dev en 0 nodos** antes de empezar (y el LLM, Redis, Cloud Run e ILB de dev apagados).
+
+Lo que pide el simulacro dentro de GKE: en cada clúster, el escritor (2
+contenedores, 0.5 vCPU) y el tráfico (0.25 vCPU), además de `demo` (0.25) y,
+en us-central1, Config Sync. **ESTIMACIÓN, sin medir:** 2 nodos por clúster.
+Eso da ~200 GB de SSD por región (cabe) y entre 8 y 10 vCPU en total (justo).
+Si no cabe, quitar primero el generador de us-central1: su tráfico solo sirve
+de línea base.
+
+Costo: prod completo (Cloud SQL `db-custom-2-7680` con alta disponibilidad +
+réplica, 2 clústeres) mientras dure. No se estimó en dólares.
+
+## 5. Aprobaciones del pipeline y tiempo (ESTIMACIÓN)
+
+- Cada etapa de prod **con cambios** pide 1 aprobación de **2 personas distintas de quien lanza** la corrida.
+- Cada aprobación **caduca a los 60 min** (`timeout-minutes: 60` en `.github/workflows/apply.yml`).
+- Una etapa sin cambios no pide nada.
+
+| Momento | Etapas con aprobación |
+|---|---|
+| Levantar prod (red, luego cómputo y datos con `dr_cluster_enabled = true` y un `sql_name_suffix` nuevo) | 2: red de prod + `workloads-prod` |
+| Abrir el acceso (bloqueo 2-A) | 0 si va en el mismo PR; 1 si va aparte |
+| Cerrar el acceso (2-A) | 1 |
+| Destruir | Hasta hoy prod se destruyó en local (simulacros del 22 y 23 nov). Decisión del dueño |
+
+**Total ESTIMADO: 2 o 3 etapas con aprobación (4 a 6 aprobaciones).**
+
+Tiempo **ESTIMADO** (las aprobaciones no se pueden prever):
+
+| Tramo | Estimado | Base |
+|---|---|---|
+| Red de prod | 1–2 min | 1 min 9 s (23 nov) |
+| Cómputo y datos de prod (HA + réplica) y clúster de DR en paralelo | 12–15 min | 11 min 26 s (23 nov); el clúster solo tardó 7 min 19 s |
+| Tabla, cargas y calentamiento | 15 min | 10 min de carga estable antes del corte |
+| Corte, promoción y recuperación | 2–10 min | promoción en 36 s (22 nov); el resto se mide |
+| Observación tras la recuperación | 15 min | |
+| Exportar, medir y destruir | 20 min | |
+| **Total sin esperas de aprobación** | **~65–80 min** | |
+
+## 6. Procedimiento
+
+`PROYECTO` = ID del proyecto (no se escribe en el repo). `CTX_USC1` y
+`CTX_USE4` = contextos de `kubectl` de cada clúster. `SQL` = nombre de la
+primaria (`bnt-prod-app-sql-<sufijo>`).
+
+### 6.0 Ensayo en dev (recomendado antes de pagar prod)
+
+Dev tiene Cloud SQL (`bnt-dev-app-sql`) y Binary Authorization en `DRYRUN`:
+las imágenes públicas pasan. Ahí se prueba **todo menos la promoción** (dev no
+tiene réplica): proxy, login IAM, el bloqueo 3, escritor, tráfico,
+exportación y medición.
+
+```bash
+PROJECT_ID=PROYECTO ENVIRONMENT=dev scripts/simulacro-render.sh usc1 > /tmp/carga-dev.yaml
+```
+
+Sigue haciendo falta el bloqueo 3 (la tabla) y acceso a dev (una /32 en
+`master_authorized_cidrs` de dev, permitida en dev).
+
+### 6.1 Antes
+
+| # | Paso | Se cronometra |
+|---|---|---|
+| 1 | Resolver los bloqueos 1, 2 y 3. **Congelar `main`**: durante el simulacro no se fusiona nada (un Apply de prod en medio rompería la topología) | — |
+| 2 | dev en 0 nodos; revisar la cuota (sección 4) | — |
+| 3 | PR con `dr_cluster_enabled = true`, un `sql_name_suffix` sin usar en los últimos ~7 días y (si aplica) el digest de GitOps. Apply por el pipeline con sus 2 aprobaciones | inicio y fin de cada job (resumen del workflow) |
+| 4 | Crear la tabla en la primaria con `app/drill/sql/schema.sql` (bloqueo 3) | — |
+
+### 6.2 Carga
+
+En el clúster de DR todavía no existe el espacio `app` (lo crea el paquete de
+`demo`, que llega hasta el corte): crearlo antes con
+`kubectl --context "$CTX_USE4" create namespace app`.
+
+```bash
+# us-central1: escritor contra la primaria y tráfico contra demo
+PROJECT_ID=PROYECTO SQL_INSTANCE=SQL scripts/simulacro-render.sh usc1 | kubectl --context "$CTX_USC1" apply -f -
+# us-east4: tráfico (falla hasta que llegue demo) y escritor contra la RÉPLICA
+# (falla con "read-only" hasta la promoción; su primer ok es el RTO de datos)
+PROJECT_ID=PROYECTO SQL_INSTANCE=SQL scripts/simulacro-render.sh use4 | kubectl --context "$CTX_USE4" apply -f -
+```
+
+- Seguir los 4 registros a archivos locales desde el inicio (`kubectl logs -f deployment/drill-writer -c writer > ...`). `simulacro-exportar.sh` además toma una copia completa al final.
+- Esperar **10 min** de carga estable. Comprobar que el escritor de us-central1 confirma ~5 filas por segundo y que el atraso de la réplica (`cloudsql.googleapis.com/database/replication/replica_lag`) es estable. Anotar el atraso.
+
+### 6.3 Corte y promoción
+
+| # | Paso | Se cronometra |
+|---|---|---|
+| 1 | `gcloud sql instances patch SQL-dr --no-enable-database-replication --project=PROYECTO` | **`T_corte`** = `startTime` de esa operación |
+| 2 | Desplegar `demo` en el clúster de DR (variante en frío, sección 3) | hora del apply |
+| 3 | `gcloud sql instances promote-replica SQL-dr --project=PROYECTO` (**irreversible**) | `startTime` y `endTime` |
+| 4 | Esperar el primer `ok` del escritor de DR y la primera 2xx del tráfico de DR | lo calcula la medición |
+| 5 | ~30 s después del corte: `scripts/simulacro-exportar.sh usc1 <carpeta>` y **borrar la carga de us-central1** (`kubectl delete deployment drill-writer drill-traffic -n app`). La primaria vieja sigue aceptando escrituras: nadie debe escribirle (split-brain) | — |
+
+```bash
+gcloud sql operations list --instance=SQL-dr --project=PROYECTO --limit=5 \
+  --format="table(operationType,status,startTime,endTime)"
+```
+
+### 6.4 Medición
+
+Tras 15 min de observación:
+
+```bash
+scripts/simulacro-exportar.sh use4 <carpeta>
+scripts/simulacro-exportar.sh promovida <carpeta>
+python3 scripts/simulacro_medir.py --cut "<T_corte>" \
+  --writes <carpeta>/writes-usc1.log --promoted <carpeta>/promoted.csv \
+  --requests <carpeta>/traffic-usc1.log <carpeta>/traffic-use4.log \
+  --dr-writes <carpeta>/writes-use4.log --window-s 900 --json <carpeta>/resultado.json
+```
+
+- Cruce: toda fila con `ok` o `dup` del escritor de us-central1 debe estar en `primary.csv`. Si falta alguna, el registro o el escritor tienen un error y el RPO no vale.
+- Escribir la evidencia en `docs/runbooks/simulacro-dr-con-carga-<fecha>.md`: resultado, línea de tiempo con las horas de las operaciones, atraso antes del corte y limitaciones (sección 2).
+
+## 7. Vuelta atrás y limpieza
+
+- **Antes de la promoción** todo se deshace: `--enable-database-replication` y borrar las cargas.
+- **Después de la promoción**, el estado de Terraform ya no coincide: `dr_replica` dice que es réplica de la primaria. **El siguiente plan de `workloads-prod` querrá reemplazarla, y eso borra los datos promovidos.** Los aprobadores deben **negar** cualquier aprobación de `workloads-prod` hasta destruir.
+- Limpieza:
+  1. Borrar las cargas de los dos clústeres (`kubectl delete -f` del render), incluida la cuenta `app/app`.
+  2. Cerrar el acceso (bloqueo 2).
+  3. Destruir prod como en los simulacros anteriores (`deletion_protection = false` a propósito). El nombre de la primaria **y** el de `-dr` quedan bloqueados ~7 días.
+  4. Si quedan los 3 restos de la red de prod (PSA), `terraform destroy` en `stages/3-networks/envs/prod`.
+  5. Restaurar `TF_ROOTS` y `dr_cluster_enabled = false`, y descongelar `main`.
+- En operación real (no simulacro), se seguiría el paso 6 de `conmutacion-dr.md`: réplica nueva desde la promovida y Terraform actualizado por PR.
+
+## 8. Herramientas
+
+| Archivo | Qué hace | Probado |
+|---|---|---|
+| `app/drill/writer.sh` | Inserta `(writer, seq)` cada 200 ms, reintenta el mismo `seq` si falla, retoma tras un reinicio y registra una línea por intento | En local contra PostgreSQL 17: 20 filas sin huecos con un reinicio en medio; `dup` y `err` provocados a propósito. **No** con el proxy ni con login IAM |
+| `app/drill/traffic.py` | N solicitudes por segundo a un URL; registra hora, región y código (000 = sin respuesta) | En local contra `http.server` y contra un puerto cerrado |
+| `app/drill/k8s/drill.yaml` | Cuenta `app/app` con Workload Identity, escritor con el proxy como sidecar nativo, generador de tráfico | `kubectl apply --dry-run=client`, sin clúster |
+| `app/drill/images.env` | Digests de las 3 imágenes públicas (24 nov 2026) | — |
+| `app/drill/sql/schema.sql` | Tabla `drill_writes` | En local |
+| `scripts/simulacro-render.sh` | Sustituye las variables y arma el ConfigMap con los scripts | En local |
+| `scripts/simulacro-exportar.sh` | Junta registros y volcados con `kubectl logs` y `exec` | Solo la consulta del volcado, en local |
+| `scripts/simulacro_medir.py` | Calcula RPO, RTO y fallidas | `python3 -m unittest scripts/test_simulacro_medir.py`: sin pérdida, con pérdida, sin recuperación, huecos, reintentos y errores de entrada; y de punta a punta con la salida real del escritor local |
+
+Supuestos de las herramientas:
+
+- Conexión nueva por cada fila: es simple y sobrevive a la conmutación, pero puede no llegar a 5 filas por segundo a través del proxy (sin medir).
+- Las horas de las filas salen del reloj del pod. El RPO compara horas del mismo pod, así que el desfase no le afecta. El RTO compara la hora de una operación de Google con pods de us-east4: depende de que los relojes estén sincronizados (GKE usa el NTP de Google).
