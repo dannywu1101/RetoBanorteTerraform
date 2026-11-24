@@ -1,7 +1,8 @@
 # 3-networks / prod: spoke del entorno de producción.
 # A diferencia de dev y qa, prod tiene una segunda región (us-east4) para DR:
-# su subred, su subred proxy-only y su propio Cloud NAT (el módulo crea un NAT
-# por cada región que tenga subredes). El perímetro de VPC Service Controls que
+# su subred (con rangos de pods y services para el clúster de DR), su subred
+# proxy-only y su propio Cloud NAT (el módulo crea un NAT por cada región que
+# tenga subredes, y cubre también los rangos secundarios). El perímetro de VPC Service Controls que
 # envuelve a prod se define en 2-security, no aquí.
 # Requiere que envs/shared ya esté aplicado: de su estado salen la VPC del hub,
 # el modo de despliegue y los bloques contra los que se valida el solapamiento.
