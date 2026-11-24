@@ -102,6 +102,14 @@ resource "google_cloud_run_v2_service" "this" {
     }
   }
 
+  # La API devuelve un bloque scaling a nivel de servicio (con ceros) que este
+  # módulo no declara; sin esto cada plan querría quitarlo y el drift diario
+  # daría un falso positivo (visto el 23 nov 2026). El escalado que sí se
+  # administra es el de la plantilla (template.scaling).
+  lifecycle {
+    ignore_changes = [scaling]
+  }
+
   depends_on = [google_project_iam_member.sa]
 }
 
