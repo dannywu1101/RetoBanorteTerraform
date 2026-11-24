@@ -26,5 +26,6 @@ escribe uno nuevo que lo reemplaza.
 | [0018](0018-alcance-de-la-fase-3.md) | Alcance de la Fase 3: Memorystore, Cloud Run e ILB se conectan en dev con interruptor apagado; Filestore sin desplegar; MIG no se construye | Aceptada por el equipo el 23 nov; sin respuesta de Banorte; los tres aplicados y probados en dev, y apagados después |
 | [0019](0019-filestore-sin-desplegar.md) | Filestore queda como módulo con pruebas, sin desplegar, por costo (estimado, sin verificar) | Aceptada por el equipo el 23 nov; sin respuesta de Banorte; el módulo nunca se ha aplicado |
 | [0020](0020-mig-no-se-construye.md) | No se construye un módulo de MIG: GKE Autopilot y Cloud Run cubren el cómputo de aplicación | Aceptada por el equipo el 23 nov; sin respuesta de Banorte |
+| [0021](0021-org-y-proyectos-sin-desplegar.md) | `1-org`, `4-projects` y sus módulos (`folder`, `iam`, `org-policies`, `project`, `vpc-sc`) se entregan como código con pruebas simuladas, sin desplegar y fuera del pipeline: no hay organización de GCP | Aceptada por el equipo el 24 nov; sin respuesta de Banorte; nada aplicado contra GCP |
 
 Formato: contexto → decisión → alternativas → consecuencias.
