@@ -76,6 +76,16 @@ de quien opera. Así el RTO compara relojes de Google: los pods de GKE y Cloud
 SQL. Es conservador: lo que la réplica recibió entre el inicio y el fin de la
 operación aparece como "después del corte, presentes".
 
+**Sin verificar: que deshabilitar la replicación de verdad congele la réplica.**
+La documentación dice que la réplica "deja de replicar", pero no dice cómo. Si
+Cloud SQL solo pausa la *aplicación* del WAL y la réplica lo sigue recibiendo,
+la promoción aplicaría todo lo recibido. El escritor de us-central1 sigue vivo
+~30 s después del corte, así que el RPO saldría 0 por construcción. Por eso:
+
+- **Comprobación durante el simulacro** (paso 6.3-1b): en la réplica, `SELECT status, latest_end_lsn FROM pg_stat_wal_receiver;` dos veces, con ~10 s de diferencia y mientras la primaria sigue recibiendo escrituras. Solo hay congelamiento si no hay receptor o si el LSN no se mueve.
+- **Regla de validez:** `simulacro_medir.py --freeze-end <endTime de la operación>`. Si la promovida tiene filas de us-central1 posteriores a esa hora, imprime `RPO NO VÁLIDO` (`rpo_valido: false`).
+- **Si no congela:** el simulacro solo mide el RTO y la promoción bajo carga. El RPO se toma de la métrica `replica_lag`, como el 22 nov. Alternativa sin probar: detener el escritor de us-central1 en el mismo instante del corte. Así el RPO sale del atraso real en ese momento, pero mide un corte "limpio", no uno a media escritura.
+
 **Reversible hasta la promoción.** El paso 1 se deshace con
 `--enable-database-replication`. El paso 3 **no se deshace**; ver la sección 7.
 
@@ -233,6 +243,7 @@ Sigue haciendo falta el bloqueo 3 (la tabla) y acceso a dev (una /32 en
 
 | # | Paso | Se cronometra |
 |---|---|---|
+| 0 | **Requiere el PR #99 (`feat/prod-dr-cluster`) fusionado**: el clúster de DR (`dr_cluster_enabled`) y los rangos de GKE de us-east4 solo existen ahí | — |
 | 1 | Resolver los bloqueos 1, 2 y 3. **Congelar `main`**: durante el simulacro no se fusiona nada (un Apply de prod en medio rompería la topología) | — |
 | 2 | dev en 0 nodos; revisar la cuota (sección 4) | — |
 | 3 | PR con `dr_cluster_enabled = true`, un `sql_name_suffix` sin usar en los últimos ~7 días y (si aplica) el digest de GitOps. Apply por el pipeline con sus 2 aprobaciones | inicio y fin de cada job (resumen del workflow) |
@@ -259,7 +270,8 @@ PROJECT_ID=PROYECTO SQL_INSTANCE=SQL scripts/simulacro-render.sh use4 | kubectl 
 
 | # | Paso | Se cronometra |
 |---|---|---|
-| 1 | `gcloud sql instances patch SQL-dr --no-enable-database-replication --project=PROYECTO` | **`T_corte`** = `startTime` de esa operación |
+| 1 | `gcloud sql instances patch SQL-dr --no-enable-database-replication --project=PROYECTO` | **`T_corte`** = `startTime` de esa operación; **`T_congelado`** = su `endTime` |
+| 1b | Comprobar el congelamiento (sección 2): `pg_stat_wal_receiver` dos veces en la réplica, con ~10 s de diferencia. Se puede usar el escritor de DR: `kubectl exec ... -c writer -- psql -X -c "..."` | LSN y hora de cada consulta |
 | 2 | Desplegar `demo` en el clúster de DR (variante en frío, sección 3) | hora del apply |
 | 3 | `gcloud sql instances promote-replica SQL-dr --project=PROYECTO` (**irreversible**) | `startTime` y `endTime` |
 | 4 | Esperar el primer `ok` del escritor de DR y la primera 2xx del tráfico de DR | lo calcula la medición |
@@ -277,7 +289,7 @@ Tras 15 min de observación:
 ```bash
 scripts/simulacro-exportar.sh use4 <carpeta>
 scripts/simulacro-exportar.sh promovida <carpeta>
-python3 scripts/simulacro_medir.py --cut "<T_corte>" \
+python3 scripts/simulacro_medir.py --cut "<T_corte>" --freeze-end "<T_congelado>" \
   --writes <carpeta>/writes-usc1.log --promoted <carpeta>/promoted.csv \
   --requests <carpeta>/traffic-usc1.log <carpeta>/traffic-use4.log \
   --dr-writes <carpeta>/writes-use4.log --window-s 900 --json <carpeta>/resultado.json
@@ -314,4 +326,4 @@ python3 scripts/simulacro_medir.py --cut "<T_corte>" \
 Supuestos de las herramientas:
 
 - Conexión nueva por cada fila: es simple y sobrevive a la conmutación, pero puede no llegar a 5 filas por segundo a través del proxy (sin medir).
-- Las horas de las filas salen del reloj del pod. El RPO compara horas del mismo pod, así que el desfase no le afecta. El RTO compara la hora de una operación de Google con pods de us-east4: depende de que los relojes estén sincronizados (GKE usa el NTP de Google).
+- Las horas de las filas salen del reloj del pod. El RPO en segundos compara horas del mismo pod. Pero la frontera "antes o después del corte" y la regla `--freeze-end` comparan el reloj del pod de us-central1 con la hora de una operación de Google. El RTO compara esa hora con pods de us-east4. Todo eso depende de que los relojes estén sincronizados (GKE usa el NTP de Google). Un desfase de una fracción de segundo mueve unas pocas filas de un lado al otro del corte.

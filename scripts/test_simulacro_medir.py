@@ -160,6 +160,28 @@ class SimulacroMedirTest(unittest.TestCase):
         self.assertIn("SIN RECUPERACIÓN", out)
         self.assertIn("SIN RECUPERACIÓN", err)
 
+    def test_congelamiento_filtrado_invalida_el_rpo(self) -> None:
+        # Arrange: la réplica tiene filas hasta 62 s, pero la operación que la
+        # congela terminó a los 61 s: siguió replicando.
+        promoted = self.s.promoted("usc1", self.write_offsets, keep_seq=list(range(1, 311)))
+        args = self.base_args(promoted, self.dr_requests(first_ok_s=30))
+        args += ["--freeze-end", (T0 + timedelta(seconds=61)).isoformat()]
+        # Act
+        code, out, _ = run(args)
+        # Assert
+        self.assertEqual(code, medir.EXIT_OK)
+        r = self.result()["rpo"]
+        self.assertEqual(r["filtradas_tras_congelar"], 5)  # 61.2 .. 62.0 s
+        self.assertFalse(r["rpo_valido"])
+        self.assertIn("RPO NO VÁLIDO", out)
+
+    def test_congelamiento_correcto(self) -> None:
+        promoted = self.s.promoted("usc1", self.write_offsets, keep_seq=list(range(1, 301)))
+        args = self.base_args(promoted, self.dr_requests(first_ok_s=30))
+        args += ["--freeze-end", (T0 + timedelta(seconds=61)).isoformat()]
+        run(args)
+        self.assertTrue(self.result()["rpo"]["rpo_valido"])
+
     def test_hueco_en_medio_se_reporta(self) -> None:
         # Arrange: falta el seq 100 pero están los siguientes (no debería pasar).
         keep = [n for n in range(1, 301) if n != 100]

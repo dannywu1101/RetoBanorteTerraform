@@ -14,6 +14,9 @@ Entradas
   --dr-region    región de DR (por defecto us-east4)
   --window-s     segundos de la ventana desde el corte (por defecto: hasta la
                  última solicitud registrada)
+  --freeze-end   (opcional) endTime de la operación que deshabilitó la
+                 replicación. Si la promovida tiene filas de us-central1 posteriores,
+                 la réplica NO se congeló y el RPO medido no vale (rpo_valido=false)
   --json         (opcional) escribe el resultado también en JSON
 
 Definiciones
@@ -169,7 +172,8 @@ def ranges(numbers: List[int]) -> List[str]:
     return out
 
 
-def measure_rpo(writes: List[Write], promoted: Dict[Tuple[str, int], datetime], cut: datetime) -> dict:
+def measure_rpo(writes: List[Write], promoted: Dict[Tuple[str, int], datetime], cut: datetime,
+                freeze_end: Optional[datetime] = None) -> dict:
     confirmed: Dict[Tuple[str, int], datetime] = {}
     for w in writes:
         if w.result in CONFIRMED and w.row_ts is not None:
@@ -198,6 +202,13 @@ def measure_rpo(writes: List[Write], promoted: Dict[Tuple[str, int], datetime], 
     primary_writers = {k[0] for k in confirmed}
     unconfirmed = sorted(k for k in promoted if k[0] in primary_writers and k not in confirmed)
 
+    # Si la réplica tiene filas de us-central1 escritas DESPUÉS de que terminó
+    # la operación que la congela, la replicación no se detuvo: el RPO medido
+    # sale optimista y no vale (ver la sección 2 del runbook).
+    leaked = None
+    if freeze_end is not None:
+        leaked = sum(1 for k, ts in promoted.items() if k[0] in primary_writers and ts > freeze_end)
+
     return {
         "confirmadas_antes_del_corte": len(before),
         "conservadas": len(kept),
@@ -208,6 +219,8 @@ def measure_rpo(writes: List[Write], promoted: Dict[Tuple[str, int], datetime], 
         "confirmadas_despues_del_corte": len(after),
         "despues_del_corte_presentes": sum(1 for k in after if k in promoted),
         "en_promovida_sin_confirmacion": len(unconfirmed),
+        "filtradas_tras_congelar": leaked,
+        "rpo_valido": None if leaked is None else leaked == 0,
     }
 
 
@@ -260,6 +273,8 @@ def render(result: dict) -> str:
         f"  confirmadas después del corte (no cuentan): {rpo['confirmadas_despues_del_corte']}"
         f", presentes {rpo['despues_del_corte_presentes']}",
         f"  en la promovida sin confirmación: {rpo['en_promovida_sin_confirmacion']}",
+        f"  filas posteriores al congelamiento en la promovida: {rpo['filtradas_tras_congelar']}"
+        + {None: " (sin --freeze-end: no se comprobó)", True: "", False: "  -> RPO NO VÁLIDO"}[rpo["rpo_valido"]],
         "",
         "RTO",
         f"  app (primera 2xx en DR)     : {app['rto_app_segundos']} s ({verdict(app['rto_app_segundos'], RTO_GOAL_S)}; meta 14400 s)",
@@ -285,6 +300,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--dr-writes")
     parser.add_argument("--dr-region", default="us-east4")
     parser.add_argument("--window-s", type=float)
+    parser.add_argument("--freeze-end")
     parser.add_argument("--json")
     return parser
 
@@ -295,7 +311,8 @@ def run(argv: List[str]) -> int:
         cut = parse_ts(args.cut, "--cut")
         result = {
             "corte": cut.isoformat(),
-            "rpo": measure_rpo(read_writes(args.writes), read_promoted(args.promoted), cut),
+            "rpo": measure_rpo(read_writes(args.writes), read_promoted(args.promoted), cut,
+                               parse_ts(args.freeze_end, "--freeze-end") if args.freeze_end else None),
             "app": measure_app(read_requests(args.requests), cut, args.dr_region, args.window_s),
             "datos_dr": measure_dr_writes(read_writes(args.dr_writes), cut) if args.dr_writes else {},
         }
