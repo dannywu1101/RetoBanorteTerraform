@@ -13,9 +13,8 @@
 #
 # El balanceador no quita la autenticación: quien llame sigue necesitando un
 # token de identidad de una cuenta con permiso de invocar el servicio.
-# SIN COMPROBAR, lo primero a probar al encenderlo: que el balanceador reenvíe
-# ese token. Si no lo hace, Cloud Run responde 403 (el único invocador es la
-# cuenta de la aplicación de dev).
+# Comprobado el 24 nov 2026 (UTC): el balanceador reenvía ese token (200 con
+# token, 403 sin él). Tarda unos 2 min en responder después de crearse.
 #
 # Cuesta mientras existe, por eso ilb_enabled es false por defecto. Solo se
 # puede encender con Cloud Run encendido (run_image_digest con un digest).

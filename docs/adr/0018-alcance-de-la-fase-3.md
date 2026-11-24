@@ -1,6 +1,6 @@
 # ADR 0018 — Alcance de los servicios de la Fase 3
 
-- **Estado:** aceptada por el equipo el 23 de noviembre de 2026, **sin respuesta de Banorte** (no se le preguntó). Se revisa si Banorte pide otra cosa.
+- **Estado:** aceptada por el equipo el 23 de noviembre de 2026, **sin respuesta de Banorte** (no se le preguntó). Se revisa si Banorte pide otra cosa. Los tres servicios conectados se aplicaron y probaron en dev (ver "Prueba en dev") y se apagaron después.
 - **Fecha:** 2026-11-23
 
 ## Contexto
@@ -65,10 +65,34 @@ Cómo se conectan los tres primeros:
 | Deuda | Motivo |
 |---|---|
 | Sin visto bueno de Banorte | El recorte lo decidió el equipo. Si Banorte exige Filestore o MIG, esta ADR se reemplaza |
-| Ningún módulo de la Fase 3 está verificado en real | Solo tienen pruebas con proveedor simulado. "Conectado y apagado" tampoco verifica nada contra GCP: hay que encenderlo al menos una vez |
+| Filestore es el único módulo de la Fase 3 sin verificar en real | Memorystore, Cloud Run y el balanceador interno se aplicaron y probaron en dev. Filestore solo tiene pruebas con proveedor simulado (ADR 0019) |
+| Probado solo en dev y a mano | Las pruebas se hicieron desde un pod temporal. Ninguno de los tres está conectado en prod ni lo usa la aplicación |
 | Llaves permanentes en `2-security` | Para Memorystore y Cloud Run ya se crearon las llaves `redis` y `run`, sus agentes, las APIs y los roles del pipeline (PR #49 y #50). Las llaves de KMS no se borran. Para Filestore no se creó nada (ADR 0019) |
 | Memorystore deja su contraseña de AUTH en el estado | Google la genera y Terraform la guarda. Choca con "nada de secretos en el estado"; es la excepción del ADR 0017 |
 | Cloud Run bloquea imágenes sin firma también en dev | El módulo usa siempre la política de Binary Authorization del proyecto, que bloquea por defecto. En GKE, dev solo audita (ADR 0011) |
 | El balanceador interno de dev solo escucha en HTTP (puerto 80) | El certificado y el dominio dependen de Banorte, así que no hay listener HTTPS. El tráfico no sale de la red de dev, pero entre el cliente y el balanceador viaja sin cifrar, **incluido el token de identidad** con el que se invoca Cloud Run. Se acepta solo en dev y solo para pruebas; en prod el balanceador no se conecta hasta tener certificado. El módulo exige pedir el HTTP de forma explícita (`allow_plain_http`) |
 | El ILB necesita backends | El módulo recibe los NEG por ID; no los crea. También pide una regla de firewall desde la subred proxy-only |
 | El diseño queda cubierto a medias | Del paso 5 falta Filestore desplegado; del paso 4, MIG. Y prod no tendrá ninguno de los tres servicios conectados |
+
+## Prueba en dev
+
+Medido en el sandbox entre el 23 y el 24 de noviembre de 2026 (UTC). Cada
+servicio se encendió con un pull request, lo creó el workflow Apply, se probó
+desde un pod temporal de dev y se apagó con otro pull request.
+
+| Servicio | Crear | Prueba | Resultado |
+|---|---|---|---|
+| Memorystore | 4 min 5 s | `redis-cli` con TLS y contraseña | `PONG`, `SET` y `GET` correctos; sin TLS o sin contraseña, rechazado. Detalle en el ADR 0017 |
+| Cloud Run | 11 s | Llamada con el token de la cuenta de la aplicación | 200 con token, 403 sin token, 404 desde internet |
+| Balanceador interno | 1 min 26 s el job; unos 2 min más hasta responder | La misma llamada, por la IP privada del balanceador | 200 con token, 403 sin token; desde fuera de la red no responde |
+
+Lo que la prueba destapó y ya está corregido en `main`:
+
+| Hallazgo | Arreglo |
+|---|---|
+| Con Redis encendido, el plan del CI falla: a la cuenta de plan le falta `redis.instances.getAuthString` | Sin arreglar; deuda del ADR 0017 |
+| Cloud Run rechaza la red y la subred como self-link (error 400) | PR #62: el módulo las recibe por ID y lo valida al planear |
+| Binary Authorization rechazó la imagen en Cloud Run: el Build firmaba el índice y Cloud Run comprueba la imagen de la plataforma | PR #63: el Build firma los dos digests |
+| El plan quería quitar en cada corrida un bloque `scaling` que devuelve la API | PR #66: el módulo lo ignora |
+
+Sin comprobar: nada de esto con carga real, ni en prod.

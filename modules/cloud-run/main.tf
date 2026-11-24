@@ -18,8 +18,11 @@
 #     roles/cloudkms.cryptoKeyEncrypterDecrypter sobre esa llave.
 #   - Permisos de la cuenta de apply de Terraform: roles/run.admin e
 #     iam.serviceAccountUser sobre la cuenta de este módulo.
-#   - Sin confirmar: roles/compute.networkUser para Direct VPC egress y el rol
-#     que necesita el agente de Cloud Run para evaluar Binary Authorization.
+#   - La imagen de la PLATAFORMA debe estar firmada, no solo el índice: Cloud
+#     Run resuelve el índice y comprueba ese digest (el workflow Build firma
+#     los dos).
+#   Comprobado en dev: no hizo falta roles/compute.networkUser para Direct VPC
+#   egress ni otro rol para que Cloud Run evalúe Binary Authorization.
 
 locals {
   name = "bnt-${var.env}-run-${var.name}"
