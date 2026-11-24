@@ -218,6 +218,7 @@ run "cloud_run_se_puede_apagar" {
 
   variables {
     run_image_digest = null
+    ilb_enabled      = false
   }
 
   assert {
@@ -267,8 +268,12 @@ run "cloud_run_rechaza_una_etiqueta" {
 
 # --- Balanceador interno hacia Cloud Run ---
 
-run "balanceador_apagado_por_defecto" {
+run "balanceador_se_puede_apagar" {
   command = plan
+
+  variables {
+    ilb_enabled = false
+  }
 
   assert {
     condition     = length(module.ilb) == 0 && length(google_compute_region_network_endpoint_group.run) == 0 && output.ilb_ip == null
@@ -281,6 +286,7 @@ run "balanceador_apagado_aunque_cloud_run_este_encendido" {
 
   variables {
     run_image_digest = "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    ilb_enabled      = false
   }
 
   assert {

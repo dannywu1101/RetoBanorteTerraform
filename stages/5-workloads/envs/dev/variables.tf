@@ -106,11 +106,12 @@ variable "run_image_digest" {
   }
 }
 
-# Balanceador interno hacia Cloud Run. Cuesta mientras existe.
+# Balanceador interno hacia Cloud Run. Cuesta mientras existe: encendido para
+# probarlo; se apaga con un PR que ponga false.
 variable "ilb_enabled" {
   description = "Crea el balanceador interno de dev delante de Cloud Run. Exige run_image_digest. false lo borra."
   type        = bool
-  default     = false
+  default     = true
 
   validation {
     condition     = !var.ilb_enabled || var.run_image_digest != null
