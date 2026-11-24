@@ -1,0 +1,13 @@
+terraform plan en las 9 raíces, con dev, qa y prod desplegados
+Código: origin/main c51de71. Inicio: 2026-11-24T06:44:44Z
+
+stages/0-bootstrap                  23s  No changes. Your infrastructure matches the configuration.
+stages/2-security                   13s  No changes. Your infrastructure matches the configuration.
+stages/3-networks/envs/shared        6s  No changes. Your infrastructure matches the configuration.
+stages/3-networks/envs/dev           7s  No changes. Your infrastructure matches the configuration.
+stages/3-networks/envs/qa            8s  No changes. Your infrastructure matches the configuration.
+stages/3-networks/envs/prod          7s  No changes. Your infrastructure matches the configuration.
+stages/5-workloads/envs/dev          8s  No changes. Your infrastructure matches the configuration.
+stages/5-workloads/envs/prod         9s  No changes. Your infrastructure matches the configuration.
+stages/6-observability               8s  No changes. Your infrastructure matches the configuration.
+Fin: 2026-11-24T06:46:13Z
