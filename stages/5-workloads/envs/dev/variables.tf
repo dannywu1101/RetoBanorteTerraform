@@ -93,12 +93,12 @@ variable "redis_enabled" {
 }
 
 # Cloud Run. null = apagado. El digest sale del resumen del workflow Build.
-# Encendido para probarlo, con la imagen del Build 45302758050, que firma
-# también la imagen de la plataforma (la que comprueba Cloud Run).
+# OJO: el Build debe haber firmado también la imagen de la plataforma (lo hace
+# desde el PR #63); Cloud Run comprueba esa firma, no la del índice.
 variable "run_image_digest" {
   description = "Digest (sha256:...) de la imagen demo firmada que corre en Cloud Run. null = no se crea el servicio."
   type        = string
-  default     = "sha256:d5024c32698fe29ef35de960497cebe332ed0e7005d7407ddd0a1462885e9ee9"
+  default     = null
 
   validation {
     condition     = var.run_image_digest == null || can(regex("^sha256:[0-9a-f]{64}$", var.run_image_digest))
@@ -106,12 +106,11 @@ variable "run_image_digest" {
   }
 }
 
-# Balanceador interno hacia Cloud Run. Cuesta mientras existe: encendido para
-# probarlo; se apaga con un PR que ponga false.
+# Balanceador interno hacia Cloud Run. Cuesta mientras existe.
 variable "ilb_enabled" {
   description = "Crea el balanceador interno de dev delante de Cloud Run. Exige run_image_digest. false lo borra."
   type        = bool
-  default     = true
+  default     = false
 
   validation {
     condition     = !var.ilb_enabled || var.run_image_digest != null
