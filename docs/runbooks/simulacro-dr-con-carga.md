@@ -176,6 +176,41 @@ aplicar vacío, como dice `variables.tf`.
 | A Dar un rol de base al usuario IAM desde Terraform | Falta confirmar que `google_sql_user` en el proveedor 6.50.0 acepta roles de base de datos (no verificado). Un rol amplio para la app es más privilegio del que necesita |
 | B Poner una contraseña temporal a `postgres` con `gcloud sql users set-password`, correr `schema.sql` y quitarla | Paso a mano en prod con un secreto, aunque sea por minutos |
 
+**Elegida: B (decisión del equipo, 24 nov 2026).** La A no se puede en el
+proveedor del repo: `google_sql_user` recibe `database_roles` hasta la versión
+7.18.0 (changelog del proveedor, 3 feb 2026), el repo está en 6.50.0 y, aun
+subiendo de versión mayor, el único rol que se puede dar sin SQL previo es
+`cloudsqlsuperuser`. **Es una excepción documentada a "nada a mano en prod"**,
+como el borrado de la red `default` (ADR 0016): un solo paso, con la contraseña
+solo en memoria y cambiada al terminar.
+
+Pasos (con prod arriba y el endpoint DNS del clúster abierto, `PROD_DNS_ENDPOINT=true`):
+
+1. Poner la contraseña sin que quede en el historial ni en la lista de
+   procesos (`--prompt-for-password` la pide por la terminal):
+   `gcloud sql users set-password postgres --instance=<instancia primaria> --project=<proyecto> --prompt-for-password`.
+   Generarla en el momento (p. ej. `openssl rand -base64 24`) y no guardarla
+   en ningún archivo.
+2. Levantar un pod temporal en el espacio del simulacro con la imagen
+   `drill/postgres` y un proxy **sin** `--auto-iam-authn` (el de los
+   escritores lo lleva; **sin verificar** si ese proxy acepta también un
+   usuario con contraseña, por eso uno aparte).
+3. Desde ese pod, como `postgres`: correr `app/drill/sql/schema.sql` en la
+   base `app`, quitando el comentario del `GRANT` y sustituyendo `APP_DB_USER`
+   por el correo de `bnt-prod-app` sin `.gserviceaccount.com`. La
+   contraseña se escribe cuando `psql` la pide; no va en una variable ni en un
+   Secret.
+4. Comprobar: `\dp drill_writes` muestra `SELECT` e `INSERT` para el usuario
+   de la app, y un `INSERT` del escritor con login IAM entra.
+5. Cambiar la contraseña por otra al azar que no se guarda
+   (`openssl rand -base64 32`, otra vez con `--prompt-for-password`) y borrar
+   el pod temporal. Una contraseña que nadie conoce equivale a quitarla.
+6. Registrar en la evidencia del simulacro la hora de los pasos 1 y 5 (cuánto
+   tiempo existió una contraseña conocida).
+
+La réplica recibe la tabla y el `GRANT` por replicación: no se repite en
+us-east4. **Nada de esto se ha ejecutado.**
+
 ### Bloqueo 4 — La app de demostración no usa la base
 
 Por eso hay dos RTO (sección 1). Si el dueño quiere un solo RTO de punta a
