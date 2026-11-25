@@ -61,7 +61,7 @@ Estado por etapa. "Aplicado" significa desplegado en el sandbox.
 | # | Objetivo | Estado | Evidencia |
 |---|---|---|---|
 | 1 | Plataforma completa desde cero en menos de 90 min con un solo pipeline | **Parcial.** Medido el 24 nov: 73 recursos de dev, qa y prod en **una corrida** del pipeline, 22 min 32 s de reloj. Con aprobación reducida a 1 persona, y `0-bootstrap`, KMS y la red base no partieron de cero ([límites](#tiempos-medido-y-estimado)) | [una corrida, 24 nov](docs/runbooks/medicion-una-corrida-2026-11-24.md) |
-| 2 | Cero recursos creados a mano en producción | **Parcial.** Medido el 24 nov con dev, qa y prod arriba: 0 activos sin administrar en lo que el script compara. Desde el PR #103 el script compara también permisos por recurso, reglas de firewall y objetos de Kubernetes; su primera corrida, solo sobre dev, marcó 7 llaves de cuentas de servicio sin administrar (**sin investigar**). Solo vale en el sandbox | [inventario](docs/runbooks/inventario-activos-2026-11-23.md), [evidencia del 24 nov](docs/runbooks/evidencia-2026-11-24/) |
+| 2 | Cero recursos creados a mano en producción | **Parcial.** Medido el 24 nov con dev, qa y prod arriba: 0 activos sin administrar en lo que el script compara. Desde el PR #103 el script compara también permisos por recurso, reglas de firewall y objetos de Kubernetes; su primera corrida, solo sobre dev, marcó 7 llaves de cuentas de servicio sin administrar. Medido el 25 nov (solo lectura, `gcloud iam service-accounts keys list` en todas las cuentas): **0 administradas por usuarios y 7 administradas por Google**, que no rompen la regla 2. Es un falso positivo: el script no lee el tipo de llave (deuda del script). Solo vale en el sandbox | [inventario](docs/runbooks/inventario-activos-2026-11-23.md), [evidencia del 24 nov](docs/runbooks/evidencia-2026-11-24/) |
 | 3 | 99.9 %, RPO ≤ 15 min, RTO ≤ 4 h | **Simulacro sin carga hecho.** Medido el 22 nov: RPO 4.5 s, promoción de la réplica en us-east4 en 36 s. El cálculo con los SLA publicados da **99.74 %, por debajo de la meta** (cálculo, no medición). El simulacro con carga está escrito y nunca se ha ejecutado | [simulacro de DR](docs/runbooks/simulacro-dr-2026-11-22.md), [disponibilidad](docs/disponibilidad.md), [simulacro con carga](docs/runbooks/simulacro-dr-con-carga.md) |
 | 4 | CIS GCP Foundations sin hallazgos críticos en Security Command Center | **Sin medir en SCC** (necesita organización). En el código: 42 controles cumplen, 6 no cumplen y 27 no aplican o no se pueden verificar en el sandbox; checkov con 0 fallas | [controles CIS](docs/cis/controles.md), [ADR 0022](docs/adr/0022-controles-cis-que-no-se-cierran.md) |
 
@@ -104,8 +104,8 @@ build firmado y despliegue a dev (22 nov, ADR 0011 a 0014).
    quien lanza (la medición del 24 nov usó 1 autoaprobada).
 2. Ejecutar el simulacro de DR con carga (hoy tiene bloqueos por resolver).
 3. Promover prod por el pipeline con GitOps y probar un cambio de digest.
-4. Explicar las 7 llaves de cuentas de servicio que marcó el inventario
-   ampliado y repetirlo con prod arriba.
+4. Que el script de inventario lea el tipo de llave y no cuente como sin
+   administrar las llaves que administra Google; repetirlo con prod arriba.
 5. Darle a la cuenta de plan `redis.instances.getAuthString`: sin eso, encender
    Redis rompe el CI y el drift ([ADR 0017](docs/adr/0017-contrasena-de-redis-en-el-estado.md)).
 6. Borrar los 3 restos de la red de prod (Private Service Access).
