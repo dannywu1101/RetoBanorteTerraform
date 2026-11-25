@@ -45,4 +45,6 @@ module "gke_dr" {
   master_authorized_cidrs = var.master_authorized_cidrs
   deletion_protection     = var.deletion_protection
   labels                  = local.labels
+
+  dns_endpoint_external_access = var.dns_endpoint_external_access
 }

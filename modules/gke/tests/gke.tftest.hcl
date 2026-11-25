@@ -121,6 +121,22 @@ run "endpoint_dns_abierto_solo_si_se_pide" {
     condition     = length(google_container_cluster.this.master_authorized_networks_config[0].cidr_blocks) == 0
     error_message = "Abrir el endpoint DNS no debe abrir el endpoint por IP: la lista de redes sigue vacía."
   }
+
+  # La salida se lee del recurso, no de la variable: así las raíces pueden
+  # comprobar en sus pruebas lo que de verdad le llega al clúster.
+  assert {
+    condition     = output.control_plane_access.dns_external_traffic && output.control_plane_access.authorized_cidrs == 0
+    error_message = "La salida control_plane_access debe reflejar el endpoint DNS abierto y 0 redes en el endpoint por IP."
+  }
+}
+
+run "salida_de_acceso_cerrada_por_defecto" {
+  command = plan
+
+  assert {
+    condition     = output.control_plane_access.dns_external_traffic == false && output.control_plane_access.authorized_cidrs == 0
+    error_message = "Por defecto la salida control_plane_access debe mostrar el plano de control cerrado."
+  }
 }
 
 # Segundo clúster en el mismo proyecto (el de DR): el sufijo cambia el nombre

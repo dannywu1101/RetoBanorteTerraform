@@ -50,6 +50,10 @@ env:
   # normal de Cloud SQL. En el sandbox, tras destruir prod, el nombre queda
   # bloqueado unos 7 días y hace falta un sufijo nuevo.
   TF_VAR_sql_name_suffix: ${{ vars.PROD_SQL_NAME_SUFFIX }}
+  # Solo la usa 5-workloads/prod. true abre el endpoint DNS (con IAM) de los
+  # clústeres de prod para un simulacro (ADR 0013, sección Prod). Sin definir =
+  # false: un bool vacío haría fallar el plan.
+  TF_VAR_dns_endpoint_external_access: ${{ vars.PROD_DNS_ENDPOINT || 'false' }}
 
 jobs:
   security:

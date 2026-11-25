@@ -69,6 +69,19 @@ variable "gitops_package_digest" {
   default     = null
 }
 
+# Endpoint DNS del plano de control abierto a internet, protegido con IAM
+# (ADR 0013, sección Prod). Abre los dos clústeres de prod (el principal y el de
+# DR si existe). Es para un simulacro o una prueba, no para desplegar: el
+# despliegue normal de prod es por GitOps (ADR 0014). El pipeline lo enciende
+# con la variable de repo PROD_DNS_ENDPOINT = true, sin tocar código; se apaga
+# borrándola (o poniéndola en false) y volviendo a correr el Apply.
+variable "dns_endpoint_external_access" {
+  description = "Abre el endpoint DNS del plano de control de los clústeres de prod a tráfico desde fuera de Google Cloud. El acceso se controla con IAM; el endpoint por IP no cambia. false = cerrado."
+  type        = bool
+  default     = false
+  nullable    = false
+}
+
 # Acceso temporal a kubectl para una prueba o un simulacro. Se pasa con -var al
 # aplicar y se vuelve a aplicar vacío al terminar; nunca se deja en un tfvars.
 # El despliegue normal de prod NO usa esto: es por GitOps (ADR 0014).

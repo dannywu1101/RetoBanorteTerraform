@@ -223,6 +223,70 @@ run "cluster_de_dr_privado" {
   }
 }
 
+# --- Endpoint DNS del plano de control (ADR 0013, sección Prod) ---
+# Se lee la salida control_plane_access de cada clúster, que el módulo toma del
+# recurso: comprueba lo que le llega a cada clúster, no solo la variable.
+
+run "endpoint_dns_cerrado_por_defecto_en_ambos_clusters" {
+  command = plan
+
+  variables {
+    dr_cluster_enabled = true
+  }
+
+  assert {
+    condition     = var.dns_endpoint_external_access == false
+    error_message = "Por defecto el endpoint DNS de prod debe quedar cerrado a internet."
+  }
+
+  assert {
+    condition     = module.gke.control_plane_access.dns_external_traffic == false && module.gke_dr[0].control_plane_access.dns_external_traffic == false
+    error_message = "Apagado, ninguno de los dos clústeres de prod debe aceptar tráfico externo en su endpoint DNS."
+  }
+
+  assert {
+    condition     = module.gke.control_plane_access.authorized_cidrs == 0 && module.gke_dr[0].control_plane_access.authorized_cidrs == 0
+    error_message = "Apagado, el endpoint por IP de los dos clústeres debe seguir con 0 redes autorizadas."
+  }
+}
+
+run "endpoint_dns_abierto_en_ambos_clusters" {
+  command = plan
+
+  variables {
+    dr_cluster_enabled           = true
+    dns_endpoint_external_access = true
+  }
+
+  assert {
+    condition     = module.gke.control_plane_access.dns_external_traffic
+    error_message = "Encendido, el clúster principal de prod debe aceptar tráfico externo en su endpoint DNS."
+  }
+
+  assert {
+    condition     = module.gke_dr[0].control_plane_access.dns_external_traffic
+    error_message = "Encendido, el clúster de DR debe aceptar tráfico externo en su endpoint DNS."
+  }
+
+  assert {
+    condition     = module.gke.control_plane_access.authorized_cidrs == 0 && module.gke_dr[0].control_plane_access.authorized_cidrs == 0
+    error_message = "Abrir el endpoint DNS no debe abrir el endpoint por IP: 0 redes autorizadas en los dos clústeres."
+  }
+}
+
+run "endpoint_dns_abierto_sin_cluster_de_dr" {
+  command = plan
+
+  variables {
+    dns_endpoint_external_access = true
+  }
+
+  assert {
+    condition     = module.gke.control_plane_access.dns_external_traffic && length(module.gke_dr) == 0
+    error_message = "Con el DR apagado, encender el endpoint DNS solo abre el clúster principal y no crea el de DR."
+  }
+}
+
 run "falla_si_la_red_de_dr_no_tiene_rangos_de_gke" {
   command = plan
 
