@@ -18,6 +18,19 @@ variable "env" {
   }
 }
 
+# Para un segundo clúster en el mismo proyecto (el de DR de prod): sin sufijo
+# chocarían el nombre del clúster y el de la cuenta de los nodos.
+variable "name_suffix" {
+  description = "Sufijo opcional del nombre del clúster (bnt-<env>-app-gke-<sufijo>) y de la cuenta de sus nodos. Vacío = nombres de la convención."
+  type        = string
+  default     = ""
+
+  validation {
+    condition     = can(regex("^([a-z0-9]{1,8})?$", var.name_suffix))
+    error_message = "name_suffix admite hasta 8 minúsculas o dígitos, sin guiones."
+  }
+}
+
 variable "region" {
   description = "Región del clúster regional (Autopilot siempre es regional)."
   type        = string
