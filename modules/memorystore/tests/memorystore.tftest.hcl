@@ -276,3 +276,145 @@ run "falla_con_managed_by_distinto_de_terraform" {
 
   expect_failures = [var.labels]
 }
+
+# --- Copia de la contraseña a Secret Manager (ADR 0017, sección "Contraseña
+# para la aplicación") ---
+
+run "sin_llave_de_secretos_no_crea_el_secreto" {
+  command = plan
+
+  assert {
+    condition     = length(google_secret_manager_secret.auth) == 0 && length(google_secret_manager_secret_version.auth) == 0 && length(google_secret_manager_secret_iam_member.auth_accessor) == 0
+    error_message = "Sin auth_secret_kms_key no debe crearse el secreto, su versión ni permisos."
+  }
+
+  assert {
+    condition     = output.auth_secret_id == null
+    error_message = "Sin secreto, la salida auth_secret_id debe ser null."
+  }
+}
+
+run "con_llave_crea_el_secreto_con_cmek_en_la_region" {
+  command = plan
+
+  variables {
+    auth_secret_kms_key   = "projects/bnt-sandbox-test/locations/us-central1/keyRings/bnt-dev-sec-usc1-kr/cryptoKeys/secrets"
+    auth_secret_accessors = { app = "serviceAccount:bnt-dev-app@bnt-sandbox-test.iam.gserviceaccount.com" }
+  }
+
+  assert {
+    condition     = google_secret_manager_secret.auth[0].secret_id == "bnt-dev-app-redis-auth"
+    error_message = "El secreto debe llamarse bnt-<entorno>-app-redis[-sufijo]-auth."
+  }
+
+  # Una sola réplica, en la región de la instancia y cifrada con la llave
+  # propia (reglas 4 y 5).
+  assert {
+    condition     = length(google_secret_manager_secret.auth[0].replication[0].user_managed[0].replicas) == 1
+    error_message = "El secreto debe tener una sola réplica."
+  }
+
+  assert {
+    condition     = one(google_secret_manager_secret.auth[0].replication[0].user_managed[0].replicas[*].location) == "us-central1"
+    error_message = "La réplica del secreto debe estar en la región de la instancia."
+  }
+
+  assert {
+    condition     = one(google_secret_manager_secret.auth[0].replication[0].user_managed[0].replicas[*].customer_managed_encryption[0].kms_key_name) == var.auth_secret_kms_key
+    error_message = "El secreto debe cifrarse con la llave secrets del entorno (CMEK)."
+  }
+
+  assert {
+    condition     = google_secret_manager_secret.auth[0].labels == var.labels
+    error_message = "El secreto debe llevar las etiquetas obligatorias."
+  }
+
+  # La versión copia auth_string por un argumento de solo escritura: el valor
+  # no se puede leer en el plan, así que se comprueba que exista, que use
+  # secret_data_wo y que no use secret_data (que dejaría otra copia en el
+  # estado y obligaría a la cuenta de plan a leer el valor en cada refresco).
+  assert {
+    condition     = length(google_secret_manager_secret_version.auth) == 1 && google_secret_manager_secret_version.auth[0].secret_data_wo_version == 1 && google_secret_manager_secret_version.auth[0].secret_data == null
+    error_message = "Debe crearse una versión con la contraseña por secret_data_wo, sin secret_data."
+  }
+
+  assert {
+    condition     = output.auth_secret_id == "bnt-dev-app-redis-auth"
+    error_message = "La salida auth_secret_id debe dar el nombre del secreto (nunca su valor)."
+  }
+
+  # Solo la cuenta indicada puede leer el valor, y solo de este secreto.
+  assert {
+    condition     = toset([for m in google_secret_manager_secret_iam_member.auth_accessor : m.member]) == toset(["serviceAccount:bnt-dev-app@bnt-sandbox-test.iam.gserviceaccount.com"])
+    error_message = "Solo las cuentas de auth_secret_accessors deben poder leer el secreto."
+  }
+
+  assert {
+    condition     = alltrue([for m in google_secret_manager_secret_iam_member.auth_accessor : m.role == "roles/secretmanager.secretAccessor"])
+    error_message = "El permiso debe ser roles/secretmanager.secretAccessor, nada más."
+  }
+}
+
+run "secreto_con_sufijo_y_en_us_east4" {
+  command = plan
+
+  variables {
+    env                 = "prod"
+    name_suffix         = "b"
+    region              = "us-east4"
+    kms_key             = "projects/bnt-sandbox-test/locations/us-east4/keyRings/bnt-prod-sec-use4-kr/cryptoKeys/redis"
+    auth_secret_kms_key = "projects/bnt-sandbox-test/locations/us-east4/keyRings/bnt-prod-sec-use4-kr/cryptoKeys/secrets"
+  }
+
+  assert {
+    condition     = google_secret_manager_secret.auth[0].secret_id == "bnt-prod-app-redis-b-auth" && one(google_secret_manager_secret.auth[0].replication[0].user_managed[0].replicas[*].location) == "us-east4"
+    error_message = "El secreto debe seguir el nombre y la región de la instancia."
+  }
+
+  assert {
+    condition     = length(google_secret_manager_secret_iam_member.auth_accessor) == 0
+    error_message = "Sin auth_secret_accessors nadie recibe permiso de lectura."
+  }
+}
+
+run "falla_con_llave_de_secretos_de_otra_region" {
+  command = plan
+
+  variables {
+    auth_secret_kms_key = "projects/bnt-sandbox-test/locations/us-east4/keyRings/bnt-prod-sec-use4-kr/cryptoKeys/secrets"
+  }
+
+  expect_failures = [var.auth_secret_kms_key]
+}
+
+run "falla_con_llave_de_secretos_incompleta" {
+  command = plan
+
+  variables {
+    auth_secret_kms_key = "secrets"
+  }
+
+  expect_failures = [var.auth_secret_kms_key]
+}
+
+run "falla_si_se_pide_secreto_sin_auth" {
+  command = plan
+
+  variables {
+    auth_enabled        = false
+    auth_secret_kms_key = "projects/bnt-sandbox-test/locations/us-central1/keyRings/bnt-dev-sec-usc1-kr/cryptoKeys/secrets"
+  }
+
+  expect_failures = [var.auth_secret_kms_key]
+}
+
+run "falla_con_lector_que_no_es_cuenta_de_servicio" {
+  command = plan
+
+  variables {
+    auth_secret_kms_key   = "projects/bnt-sandbox-test/locations/us-central1/keyRings/bnt-dev-sec-usc1-kr/cryptoKeys/secrets"
+    auth_secret_accessors = { persona = "user:alguien@example.com" }
+  }
+
+  expect_failures = [var.auth_secret_accessors]
+}
