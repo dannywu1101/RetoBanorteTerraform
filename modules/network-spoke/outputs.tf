@@ -67,3 +67,8 @@ output "shared_vpc_host_enabled" {
   description = "Indica si el proyecto quedó como host de Shared VPC."
   value       = var.enable_shared_vpc_host
 }
+
+output "dns_logging_policy_name" {
+  description = "Nombre de la política de DNS que registra las consultas del spoke (null si enable_dns_logging = false)."
+  value       = one(google_dns_policy.logging[*].name)
+}
