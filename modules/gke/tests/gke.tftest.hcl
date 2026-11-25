@@ -3,11 +3,12 @@
 mock_provider "google" {}
 
 variables {
-  project_id        = "bnt-sandbox-test"
-  env               = "prod"
-  network_self_link = "https://www.googleapis.com/compute/v1/projects/bnt-sandbox-test/global/networks/bnt-prod-net-spoke-vpc"
-  subnet_self_link  = "https://www.googleapis.com/compute/v1/projects/bnt-sandbox-test/regions/us-central1/subnetworks/bnt-prod-net-spoke-usc1-snet"
-  secrets_kms_key   = "projects/bnt-sandbox-test/locations/us-central1/keyRings/bnt-prod-sec-usc1-kr/cryptoKeys/gke"
+  project_id            = "bnt-sandbox-test"
+  env                   = "prod"
+  network_self_link     = "https://www.googleapis.com/compute/v1/projects/bnt-sandbox-test/global/networks/bnt-prod-net-spoke-vpc"
+  subnet_self_link      = "https://www.googleapis.com/compute/v1/projects/bnt-sandbox-test/regions/us-central1/subnetworks/bnt-prod-net-spoke-usc1-snet"
+  secrets_kms_key       = "projects/bnt-sandbox-test/locations/us-central1/keyRings/bnt-prod-sec-usc1-kr/cryptoKeys/gke"
+  apply_service_account = "bnt-common-tf-apply@bnt-sandbox-test.iam.gserviceaccount.com"
   labels = {
     env         = "prod"
     app         = "workloads"
@@ -194,4 +195,30 @@ run "falla_con_llave_de_otra_region" {
   }
 
   expect_failures = [google_container_cluster.this]
+}
+
+# CIS 1.6 y 1.8: la cuenta de apply recibe Service Account User solo sobre la
+# cuenta de los nodos, no sobre todo el proyecto.
+run "service_account_user_solo_sobre_la_cuenta_de_los_nodos" {
+  command = plan
+
+  assert {
+    condition     = google_service_account_iam_member.apply_act_as.role == "roles/iam.serviceAccountUser"
+    error_message = "La cuenta de apply debe recibir Service Account User sobre la cuenta de los nodos."
+  }
+
+  assert {
+    condition     = google_service_account_iam_member.apply_act_as.member == "serviceAccount:${var.apply_service_account}"
+    error_message = "Service Account User debe ir a la cuenta de apply recibida."
+  }
+}
+
+run "falla_con_cuenta_de_apply_mal_escrita" {
+  command = plan
+
+  variables {
+    apply_service_account = "user:alguien@example.com"
+  }
+
+  expect_failures = [var.apply_service_account]
 }

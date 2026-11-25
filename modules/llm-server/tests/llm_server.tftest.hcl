@@ -1,13 +1,23 @@
 # Pruebas del módulo llm-server. Proveedor simulado: no tocan GCP.
 
-mock_provider "google" {}
+# Las pruebas con apply necesitan un nombre válido de cuenta: el proveedor
+# valida service_account_id de google_service_account_iam_member (CIS 1.6).
+mock_provider "google" {
+  mock_resource "google_service_account" {
+    defaults = {
+      name  = "projects/bnt-sandbox-test/serviceAccounts/bnt-dev-llm@bnt-sandbox-test.iam.gserviceaccount.com"
+      email = "bnt-dev-llm@bnt-sandbox-test.iam.gserviceaccount.com"
+    }
+  }
+}
 
 variables {
-  project_id = "bnt-sandbox-test"
-  env        = "dev"
-  zone       = "us-central1-a"
-  subnetwork = "https://www.googleapis.com/compute/v1/projects/bnt-sandbox-test/regions/us-central1/subnetworks/bnt-dev-net-spoke-usc1-snet"
-  kms_key    = "projects/bnt-sandbox-test/locations/us-central1/keyRings/bnt-dev-sec-usc1-kr/cryptoKeys/gke"
+  project_id            = "bnt-sandbox-test"
+  env                   = "dev"
+  zone                  = "us-central1-a"
+  subnetwork            = "https://www.googleapis.com/compute/v1/projects/bnt-sandbox-test/regions/us-central1/subnetworks/bnt-dev-net-spoke-usc1-snet"
+  kms_key               = "projects/bnt-sandbox-test/locations/us-central1/keyRings/bnt-dev-sec-usc1-kr/cryptoKeys/gke"
+  apply_service_account = "bnt-common-tf-apply@bnt-sandbox-test.iam.gserviceaccount.com"
 
   token_kms_key   = "projects/bnt-sandbox-test/locations/us-central1/keyRings/bnt-dev-sec-usc1-kr/cryptoKeys/secrets"
   firewall_policy = "bnt-dev-net-fw-policy"
@@ -408,4 +418,30 @@ run "falla_con_llave_del_token_invalida" {
   }
 
   expect_failures = [var.token_kms_key]
+}
+
+# CIS 1.6 y 1.8: la cuenta de apply recibe Service Account User solo sobre la
+# cuenta de la VM, no sobre todo el proyecto.
+run "service_account_user_solo_sobre_la_cuenta_de_la_vm" {
+  command = plan
+
+  assert {
+    condition     = google_service_account_iam_member.apply_act_as.role == "roles/iam.serviceAccountUser"
+    error_message = "La cuenta de apply debe recibir Service Account User sobre la cuenta de la VM."
+  }
+
+  assert {
+    condition     = google_service_account_iam_member.apply_act_as.member == "serviceAccount:${var.apply_service_account}"
+    error_message = "Service Account User debe ir a la cuenta de apply recibida."
+  }
+}
+
+run "falla_con_cuenta_de_apply_mal_escrita" {
+  command = plan
+
+  variables {
+    apply_service_account = "user:alguien@example.com"
+  }
+
+  expect_failures = [var.apply_service_account]
 }

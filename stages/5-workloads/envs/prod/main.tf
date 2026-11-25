@@ -15,6 +15,7 @@ locals {
 
   network    = data.terraform_remote_state.network.outputs
   security   = data.terraform_remote_state.security.outputs
+  apply_sa   = data.terraform_remote_state.bootstrap.outputs.apply_service_account
   project_id = local.network.project_id
   keys       = local.security.kms_keys["${local.env}-usc1"]
 
@@ -46,12 +47,24 @@ data "terraform_remote_state" "security" {
   }
 }
 
+# La cuenta de apply la crea 0-bootstrap. Se lee para darle Service Account
+# User solo sobre las cuentas que crea esta raíz (CIS 1.6 y 1.8).
+data "terraform_remote_state" "bootstrap" {
+  backend = "gcs"
+  config = {
+    bucket = var.state_bucket
+    prefix = "0-bootstrap"
+  }
+}
+
 data "google_project" "this" {
   project_id = local.project_id
 }
 
 module "gke" {
   source = "../../../../modules/gke"
+
+  apply_service_account = local.apply_sa
 
   project_id              = local.project_id
   env                     = local.env

@@ -33,6 +33,8 @@ module "gke_dr" {
   source = "../../../../modules/gke"
   count  = var.dr_cluster_enabled ? 1 : 0
 
+  apply_service_account = local.apply_sa
+
   project_id  = local.project_id
   env         = local.env
   name_suffix = "dr"

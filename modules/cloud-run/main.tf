@@ -16,8 +16,9 @@
 #   - Llave KMS 'run' por keyring de entorno, en la misma región del servicio.
 #   - Identidad del agente de Cloud Run (service-<n>@serverless-robot-prod) con
 #     roles/cloudkms.cryptoKeyEncrypterDecrypter sobre esa llave.
-#   - Permisos de la cuenta de apply de Terraform: roles/run.admin e
-#     iam.serviceAccountUser sobre la cuenta de este módulo.
+#   - Permiso de la cuenta de apply de Terraform: roles/run.admin. El
+#     iam.serviceAccountUser sobre la cuenta de este módulo lo da el propio
+#     módulo (apply_act_as, CIS 1.6).
 #   - La imagen de la PLATAFORMA debe estar firmada, no solo el índice: Cloud
 #     Run resuelve el índice y comprueba ese digest (el workflow Build firma
 #     los dos).
@@ -42,6 +43,16 @@ resource "google_project_iam_member" "sa" {
   project = var.project_id
   role    = each.value
   member  = "serviceAccount:${google_service_account.this.email}"
+}
+
+# CIS 1.6 y 1.8: el servicio corre con la cuenta propia. Para eso la cuenta de
+# apply debe poder actuar como la cuenta del servicio; se le da solo sobre esa
+# cuenta, no sobre el proyecto (0-bootstrap ya no da roles/iam.serviceAccountUser
+# de proyecto).
+resource "google_service_account_iam_member" "apply_act_as" {
+  service_account_id = google_service_account.this.name
+  role               = "roles/iam.serviceAccountUser"
+  member             = "serviceAccount:${var.apply_service_account}"
 }
 
 resource "google_cloud_run_v2_service" "this" {
@@ -110,7 +121,7 @@ resource "google_cloud_run_v2_service" "this" {
     ignore_changes = [scaling]
   }
 
-  depends_on = [google_project_iam_member.sa]
+  depends_on = [google_project_iam_member.sa, google_service_account_iam_member.apply_act_as]
 }
 
 # Único camino para invocar el servicio. for_each sobre el conjunto de miembros.

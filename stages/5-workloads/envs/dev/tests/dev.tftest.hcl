@@ -56,6 +56,15 @@ override_data {
   values = { number = "123456789012" }
 }
 
+override_data {
+  target = data.terraform_remote_state.bootstrap
+  values = {
+    outputs = {
+      apply_service_account = "bnt-common-tf-apply@bnt-sandbox-test.iam.gserviceaccount.com"
+    }
+  }
+}
+
 variables {
   state_bucket = "bnt-common-tfstate-test"
   cost_center  = "test"
@@ -428,4 +437,16 @@ run "balanceador_sin_cloud_run_se_rechaza" {
   }
 
   expect_failures = [var.ilb_enabled]
+}
+
+# CIS 1.6 y 1.8: la cuenta de apply sale del estado de 0-bootstrap y se pasa a
+# los módulos que crean cuentas, que le dan Service Account User solo sobre
+# ellas.
+run "service_account_user_por_cuenta_para_la_cuenta_de_apply" {
+  command = plan
+
+  assert {
+    condition     = local.apply_sa == "bnt-common-tf-apply@bnt-sandbox-test.iam.gserviceaccount.com"
+    error_message = "La cuenta de apply debe salir del estado de 0-bootstrap."
+  }
 }

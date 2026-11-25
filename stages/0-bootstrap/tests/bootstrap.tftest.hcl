@@ -236,6 +236,43 @@ run "falla_con_editor_en_la_cuenta_de_apply" {
   expect_failures = [var.apply_sa_roles]
 }
 
+# CIS 1.6 y 1.8: ni Service Account User ni Token Creator a nivel de proyecto.
+# La cuenta de apply recibe Service Account User solo sobre cada cuenta que
+# 5-workloads crea (modules/gke, llm-server y cloud-run).
+run "cuenta_de_apply_sin_service_account_user_de_proyecto" {
+  command = plan
+
+  assert {
+    condition     = length(setintersection(toset(keys(google_project_iam_member.apply)), toset(["roles/iam.serviceAccountUser", "roles/iam.serviceAccountTokenCreator"]))) == 0
+    error_message = "La cuenta de apply no debe tener Service Account User ni Token Creator a nivel de proyecto (CIS 1.6 y 1.8)."
+  }
+
+  assert {
+    condition     = contains(keys(google_project_iam_member.apply), "roles/iam.serviceAccountAdmin")
+    error_message = "La cuenta de apply necesita serviceAccountAdmin para crear las cuentas y darse Service Account User sobre cada una."
+  }
+}
+
+run "falla_con_service_account_user_de_proyecto_en_apply" {
+  command = plan
+
+  variables {
+    apply_sa_roles = ["roles/iam.serviceAccountUser"]
+  }
+
+  expect_failures = [var.apply_sa_roles]
+}
+
+run "falla_con_token_creator_de_proyecto_en_apply" {
+  command = plan
+
+  variables {
+    apply_sa_roles = ["roles/iam.serviceAccountTokenCreator"]
+  }
+
+  expect_failures = [var.apply_sa_roles]
+}
+
 run "falla_con_rotacion_mayor_a_90_dias" {
   command = plan
 
