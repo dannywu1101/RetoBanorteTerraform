@@ -105,6 +105,26 @@ Es retraso del índice de búsqueda de Asset Inventory, no recursos huérfanos. 
 | **Producción** | No estaba desplegada. El objetivo habla de producción | — |
 | qa | Nunca se ha desplegado | — |
 
+### Actualización del 24 de noviembre: lo que el script ya compara
+
+Desde el PR `feat/inventario-permisos-firewall-k8s`, `scripts/inventario-activos.sh`
+cierra tres filas de la tabla de arriba. Clasifica con las mismas clases
+(administrado, de Google, derivado, sin administrar), y `--estricto` cuenta lo
+que queda sin administrar en **todas** las categorías, Kubernetes incluido.
+
+| Qué | Cómo se compara | Límite que queda |
+|---|---|---|
+| Permisos sobre recursos concretos | `gcloud asset search-all-iam-policies`: cada terna (recurso, rol, miembro) contra los `*_iam_member`, `*_iam_binding` y `*_iam_policy` del estado | No compara las condiciones de IAM. Las notas de Container Analysis no están en el índice: sus 2 permisos se informan como "no cubiertos". Los miembros de conveniencia de los buckets (`projectOwner:` y similares) cuentan como de Google |
+| Reglas de las políticas de firewall y sus asociaciones | `gcloud compute network-firewall-policies list` (globales y regionales): por política y prioridad; si la prioridad coincide pero cambian `action`, `direction` o `disabled`, cuenta como sin administrar | No compara el resto de campos de la regla (rangos, puertos, destinos). Las 4 reglas por defecto (prioridad 2147483644 o más) cuentan como de Google. No cubre políticas jerárquicas (de organización o carpeta) |
+| Objetos de Kubernetes | `kubectl get <tipo> -A -o json --show-managed-fields` de cada clúster con contexto en el kubeconfig; contra los manifiestos de `app/demo/k8s` (también son el paquete de GitOps) por tipo, espacio y nombre | Solo con credenciales (`gcloud container clusters get-credentials ... --dns-endpoint`); sin ellas el clúster sale "no comparado". El origen "sistema" se decide por el espacio, el primer gestor de `managedFields` y, a falta de él, etiquetas y prefijos: es una heurística. Sin eventos ni métricas. Solo se guardan `kind`, `apiVersion` y `metadata`, sin anotaciones |
+
+Además se lee el estado de `workloads-qa` (`stages/5-workloads/envs/qa`) si la carpeta existe.
+
+Sigue sin compararse: peerings, Cloud NAT, base y usuario de Cloud SQL,
+identidades de agentes, configuración de auditoría y quién habilitó cada API.
+Producción y qa siguen sin desplegarse. La primera corrida contra dev está en
+`evidencia-2026-11-24/inventario-activos-dev-ampliado.txt`.
+
 ## Qué significa para el objetivo 2
 
 - **Medido en el sandbox:** de lo que se pudo comparar, no hay nada creado a mano por el equipo. Lo no administrado lo creó Google.

@@ -3,11 +3,16 @@
 
 Lo llama scripts/inventario-activos.sh, que junta los datos. Lee de una carpeta:
 
-  activos.json   gcloud asset search-all-resources --format=json
-  iam.json       gcloud projects get-iam-policy --format=json
-  rutas.json     gcloud compute routes list --format=json
-  clusters.json  gcloud container clusters list --format=json
-  estado/*.json  terraform state pull, un archivo por raíz
+  activos.json        gcloud asset search-all-resources --format=json
+  iam.json            gcloud projects get-iam-policy --format=json
+  iam_recursos.json   gcloud asset search-all-iam-policies --format=json
+  firewall.json       gcloud compute network-firewall-policies list --format=json
+  rutas.json          gcloud compute routes list --format=json
+  clusters.json       gcloud container clusters list --format=json
+  k8s/<clúster>/*.json  kubectl get <tipo> -A -o json, ya recortado (ver abajo)
+  estado/*.json       terraform state pull, un archivo por raíz
+
+Los archivos opcionales que falten se informan como "no comparado".
 
 Clasifica cada activo en cinco grupos:
 
@@ -18,10 +23,26 @@ Clasifica cada activo en cinco grupos:
                    índice de Asset Inventory tarda horas en reflejar un borrado
   no_administrado  ninguno de los anteriores: es lo que hay que revisar
 
-Nunca imprime el ID ni el número del proyecto: los sustituye por <proyecto>.
+Aparte compara, con las mismas cuatro clases (administrado, de Google,
+derivado, sin administrar):
 
-Uso: inventario_activos.py <carpeta> <id de proyecto> [--estricto]
-     --estricto  sale con código 1 si queda algún activo sin administrar
+  - los permisos de cada recurso (llaves, buckets, cuentas, repositorios...)
+    contra los *_iam_member, *_iam_binding y *_iam_policy del estado;
+  - las reglas y asociaciones de las políticas de firewall de red contra el
+    estado, por política y prioridad;
+  - los objetos de Kubernetes contra los manifiestos del repo (app/demo/k8s,
+    que también es el paquete de GitOps).
+
+Nunca imprime el ID ni el número del proyecto: los sustituye por <proyecto>.
+Tampoco imprime los miembros de los permisos, solo su rol y su clase.
+
+Uso: inventario_activos.py <carpeta> <id de proyecto> [--estricto] [--manifiestos=<carpeta>]
+     --estricto     sale con código 1 si queda algo sin administrar en cualquier
+                    categoría (activos, permisos por recurso, firewall o Kubernetes)
+     --manifiestos  carpeta con los YAML del repo (por omisión, app/demo/k8s)
+     inventario_activos.py recortar-k8s < kubectl.json > recortado.json
+                    deja solo kind, apiVersion y metadata de cada objeto: los
+                    datos de los Secret y ConfigMap nunca llegan al disco
 """
 from __future__ import annotations
 
@@ -60,6 +81,51 @@ ATRIBUTOS_ID = ("id", "self_link", "name", "policy_id", "network_firewall_policy
 ATRIBUTOS_NOMBRE = ("name", "display_name", "dns_name", "response_policy_name",
                     "attestor", "service", "account_id", "peering")
 
+# Atributo de cada *_iam_* del estado que dice a qué recurso se da el permiso,
+# en orden de preferencia (no se parte el id: con roles propios fallaría).
+ATRIBUTOS_RECURSO_IAM = ("crypto_key_id", "key_ring_id", "bucket", "service_account_id", "repository",
+                         "attestor", "note", "secret_id", "subscription", "topic", "instance", "name")
+
+# Tipos de recurso que search-all-iam-policies no indexa: sus permisos del estado
+# se informan como "no cubiertos por el índice", no como faltantes.
+NO_INDEXADOS_IAM = ("notes/",)
+
+# Miembros de conveniencia que Google pone en todo bucket (dueños, editores y
+# lectores del proyecto).
+MIEMBROS_DE_CONVENIENCIA = ("projectOwner:", "projectEditor:", "projectViewer:")
+
+# Las políticas de firewall de red traen 4 reglas por defecto (goto_next) en las
+# prioridades más bajas; las crea Google con la política.
+PRIORIDAD_REGLAS_POR_DEFECTO = 2147483644
+
+# Kubernetes: espacios que crean GKE y sus complementos.
+ESPACIOS_DEL_SISTEMA = re.compile(
+    r"^(kube-system|kube-public|kube-node-lease|gke-.*|gmp-.*|config-management-.*|"
+    r"resource-group-system|gatekeeper-system|istio-system|asm-system)$")
+# Herramientas con las que una persona o el pipeline crea objetos a mano. Un
+# objeto creado con ellas que no está en el repo queda "sin origen conocido".
+GESTORES_DE_USUARIO = re.compile(r"^(kubectl|helm|argocd|kustomize|terraform|k9s|lens|configsync)",
+                                 re.IGNORECASE)
+# Componentes del plano de control y de GKE (primer gestor en managedFields).
+GESTORES_DEL_SISTEMA = re.compile(
+    r"^(kube-|kubelet|api-priority-and-fairness|glbc|cilium|anetd|netd|gke|gcp-|gmp|cluster-autoscaler|addon|autopilot|konnectivity|"
+    r"metrics-server|vpa|warden|node-|event-exporter|fluent|pdcsi|gcsfuse|filestore|csi|ip-masq|managed|"
+    r"rbac-|ca-|operator|.*controller|.*operator|.*\.gke\.io|.*google)", re.IGNORECASE)
+# Sin managedFields: señales de que el objeto es del sistema.
+ETIQUETAS_DEL_SISTEMA = ("addonmanager.kubernetes.io/mode", "kubernetes.io/bootstrapping")
+PREFIJOS_DEL_SISTEMA = ("system:", "gke-", "gce:", "kubelet", "cloud-provider", "autopilot", "gmp", "warden",
+                        "cluster-autoscaler")
+GRUPOS_DEL_SISTEMA = re.compile(r"(\.gke\.io|\.googleapis\.com|cloud\.google\.com|cilium\.io|k8s\.io)$")
+# Objetos que Kubernetes crea solo, como consecuencia de otros.
+TIPOS_DERIVADOS_K8S = ("IPAddress", "ServiceCIDR", "CiliumIdentity", "CiliumEndpoint", "CiliumNode", "Node",
+                       "CSINode", "Lease")
+AUTOMATICOS_POR_ESPACIO = {("ServiceAccount", "default"), ("ConfigMap", "kube-root-ca.crt")}
+
+
+def nombre_corto(texto: str) -> str:
+    """Último segmento de una ruta: la política de firewall se nombra así en los dos lados."""
+    return texto.rstrip("/").rsplit("/", 1)[-1]
+
 
 def leer(ruta: str) -> Any:
     with open(ruta, encoding="utf-8") as archivo:
@@ -85,11 +151,22 @@ class Comparador:
         self.redes_con_psa = set()
         self.redes_administradas = set()
         self.permisos_estado = set()  # (rol, miembro) a nivel de proyecto
+        self.permisos_recurso_estado = set()  # (clave del recurso, rol, miembro)
+        self.reglas_estado = {}       # (política, prioridad) -> {action, direction, disabled}
+        self.asociaciones_estado = set()  # (política, nombre de la asociación)
+        self.correo_de_cuenta = {}    # identificador único -> correo de la cuenta
+        self._permisos_crudos = []    # (recurso sin normalizar, rol, miembro)
         self.recursos_estado = 0
         self.raices = []
         for ruta in sorted(glob.glob(os.path.join(carpeta, "estado", "*.json"))):
             self.raices.append(os.path.basename(ruta)[:-5])
             self._cargar_estado(leer(ruta))
+        for activo in self.activos:
+            extra = activo.get("additionalAttributes") or {}
+            if activo.get("assetType") == "iam.googleapis.com/ServiceAccount" and extra.get("uniqueId"):
+                self.correo_de_cuenta[extra["uniqueId"]] = extra.get("email", "")
+        # Las claves se calculan al final: necesitan el mapa de cuentas completo.
+        self.permisos_recurso_estado = {(self.clave_recurso(r), rol, m) for r, rol, m in self._permisos_crudos}
         clusters = os.path.join(carpeta, "clusters.json")
         self.clusters_vivos = None  # None = no se sabe; no se da nada por viejo
         if os.path.exists(clusters):
@@ -116,6 +193,41 @@ class Comparador:
         if self.numero:
             texto = texto.replace(self.numero, "<proyecto>")
         return re.sub(r"[A-Za-z0-9._-]+@[A-Za-z0-9.-]+\.[a-z]{2,}", "<cuenta>", texto)
+
+    def clave_recurso(self, texto: str) -> str:
+        """Identificador comparable de un recurso con permisos, igual en el estado y en el índice.
+
+        Quita el prefijo del servicio y el proyecto, y deja las cuentas por correo:
+        locations/us-central1/keyRings/k/cryptoKeys/c, buckets/b, serviceAccounts/correo...
+        """
+        texto = self.normalizar(texto)
+        texto = re.sub(r"^b/", "buckets/", texto)       # así guarda Terraform el bucket
+        texto = re.sub(r"^projects/[^/]+/", "", texto)  # incluye projects/_/buckets/...
+        if "/" not in texto:
+            texto = "buckets/" + texto                   # el índice nombra el bucket a secas
+        unico = re.fullmatch(r"serviceAccounts/([0-9]+)", texto)
+        if unico and unico.group(1) in self.correo_de_cuenta:
+            texto = "serviceAccounts/" + self.correo_de_cuenta[unico.group(1)]
+        return texto
+
+    def _cargar_permiso_de_recurso(self, tipo: str, attrs: dict[str, Any]) -> None:
+        """Guarda los permisos de un *_iam_member, *_iam_binding o *_iam_policy de un recurso."""
+        if tipo.startswith(("google_project_iam", "google_folder_iam", "google_organization_iam")):
+            return
+        recurso = next((attrs[a] for a in ATRIBUTOS_RECURSO_IAM if isinstance(attrs.get(a), str) and attrs[a]), "")
+        if tipo.startswith("google_cloud_run") and "/" not in recurso:
+            recurso = f"projects/{self.proyecto}/locations/{attrs.get('location')}/services/{recurso}"
+        if not recurso:
+            return
+        if tipo.endswith("_iam_member"):
+            self._permisos_crudos.append((recurso, attrs.get("role"), attrs.get("member")))
+        elif tipo.endswith("_iam_binding"):
+            for miembro in attrs.get("members") or []:
+                self._permisos_crudos.append((recurso, attrs.get("role"), miembro))
+        elif tipo.endswith("_iam_policy"):
+            for vinculo in json.loads(attrs.get("policy_data") or "{}").get("bindings", []):
+                for miembro in vinculo.get("members", []):
+                    self._permisos_crudos.append((recurso, vinculo.get("role"), miembro))
 
     def _cargar_estado(self, estado: dict[str, Any]) -> None:
         p = self.proyecto
@@ -162,6 +274,18 @@ class Comparador:
                     self.redes_con_psa.add(self.normalizar(attrs.get("network", "")))
                 elif tipo == "google_project_iam_member":
                     self.permisos_estado.add((attrs.get("role"), attrs.get("member")))
+                elif re.search(r"_iam_(member|binding|policy)$", tipo):
+                    self._cargar_permiso_de_recurso(tipo, attrs)
+                elif tipo in ("google_compute_network_firewall_policy_rule",
+                              "google_compute_region_network_firewall_policy_rule"):
+                    self.reglas_estado[(nombre_corto(attrs.get("firewall_policy", "")),
+                                        int(attrs.get("priority", -1)))] = {
+                        "action": attrs.get("action"), "direction": attrs.get("direction"),
+                        "disabled": bool(attrs.get("disabled"))}
+                elif tipo in ("google_compute_network_firewall_policy_association",
+                              "google_compute_region_network_firewall_policy_association"):
+                    self.asociaciones_estado.add((nombre_corto(attrs.get("firewall_policy", "")),
+                                                  attrs.get("name")))
                 self.identificadores.update(e for e in extra if e)
 
     def motivo_derivado(self, tipo: str, nombre: str, ident: str) -> str | None:
@@ -274,8 +398,306 @@ def comparar_permisos(carpeta: str, permisos_estado: set[tuple[str, str]]) -> di
             "solo_estado": len(permisos_estado - vivos), "fuera": fuera}
 
 
+def tipo_de_clave(clave: str) -> str:
+    """Tipo legible de un recurso a partir de su clave: cryptoKeys, buckets, serviceAccounts..."""
+    partes = clave.split("/")
+    return partes[-2] if len(partes) >= 2 else clave
+
+
+def comparar_permisos_por_recurso(carpeta: str, comp: Comparador) -> dict[str, Any] | None:
+    """Permisos sobre recursos concretos: índice de Asset Inventory contra el estado.
+
+    Compara la terna (recurso, rol, miembro). Las condiciones de IAM no se
+    comparan: un permiso con condición cuenta igual que sin ella.
+    """
+    ruta = os.path.join(carpeta, "iam_recursos.json")
+    if not os.path.exists(ruta):
+        return None
+    vivos = set()
+    recursos = set()
+    for politica in leer(ruta):
+        if politica.get("assetType", "").startswith("cloudresourcemanager.googleapis.com/"):
+            continue  # el proyecto (y carpetas u organización) se comparan aparte
+        clave = comp.clave_recurso(politica.get("resource", ""))
+        recursos.add(clave)
+        for vinculo in (politica.get("policy") or {}).get("bindings", []):
+            for miembro in vinculo.get("members", []):
+                vivos.add((clave, vinculo.get("role"), miembro))
+    grupos = collections.defaultdict(collections.Counter)
+    sin_administrar = []
+    for clave, rol, miembro in vivos:
+        if (clave, rol, miembro) in comp.permisos_recurso_estado:
+            grupos["administrado"][tipo_de_clave(clave)] += 1
+        elif miembro.startswith(MIEMBROS_DE_CONVENIENCIA):
+            grupos["de_google"]["miembro de conveniencia del bucket (dueños, editores y lectores del proyecto)"] += 1
+        elif clase_de_miembro(miembro) in ("agente de servicio de Google", "cuenta por defecto de Google"):
+            grupos["de_google"][f"{clase_de_miembro(miembro)} en {tipo_de_clave(clave)}"] += 1
+        else:
+            grupos["no_administrado"][tipo_de_clave(clave)] += 1
+            sin_administrar.append((comp.ocultar(clave), rol, clase_de_miembro(miembro)))
+    solo_estado = comp.permisos_recurso_estado - vivos
+    no_indexados = collections.Counter(tipo_de_clave(c) for c, _, _ in solo_estado if c.startswith(NO_INDEXADOS_IAM))
+    faltan = sorted((comp.ocultar(c), rol) for c, rol, _ in solo_estado if not c.startswith(NO_INDEXADOS_IAM))
+    return {"vivos": len(vivos), "recursos": len(recursos), "estado": len(comp.permisos_recurso_estado),
+            "grupos": grupos, "sin_administrar": sorted(sin_administrar), "no_indexados": no_indexados,
+            "faltan": faltan}
+
+
+def comparar_firewall(carpeta: str, comp: Comparador) -> dict[str, Any] | None:
+    """Reglas y asociaciones de las políticas de firewall de red, por política y prioridad."""
+    ruta = os.path.join(carpeta, "firewall.json")
+    if not os.path.exists(ruta):
+        return None
+    grupos = collections.defaultdict(collections.Counter)
+    sin_administrar = []
+    vistas = set()
+    asociaciones_vivas = set()
+    politicas = leer(ruta)
+    for politica in politicas:
+        nombre = politica.get("name", "")
+        for asociacion in politica.get("associations") or []:
+            asociaciones_vivas.add((nombre, asociacion.get("name")))
+        for regla in politica.get("rules") or []:
+            prioridad = int(regla.get("priority", -1))
+            vistas.add((nombre, prioridad))
+            esperada = comp.reglas_estado.get((nombre, prioridad))
+            if esperada is not None:
+                diferencias = [campo for campo, vivo in (("action", regla.get("action")),
+                                                         ("direction", regla.get("direction")),
+                                                         ("disabled", bool(regla.get("disabled"))))
+                               if esperada[campo] != vivo]
+                if diferencias:
+                    grupos["no_administrado"]["regla distinta del estado"] += 1
+                    sin_administrar.append((comp.ocultar(nombre), prioridad, "difiere en " + ", ".join(diferencias)))
+                else:
+                    grupos["administrado"]["regla"] += 1
+            elif prioridad >= PRIORIDAD_REGLAS_POR_DEFECTO:
+                grupos["de_google"]["regla por defecto de la política"] += 1
+            else:
+                grupos["no_administrado"]["regla fuera del estado"] += 1
+                sin_administrar.append((comp.ocultar(nombre), prioridad, "no está en el estado"))
+    for asociacion in asociaciones_vivas:
+        if asociacion in comp.asociaciones_estado:
+            grupos["administrado"]["asociación"] += 1
+        else:
+            grupos["no_administrado"]["asociación fuera del estado"] += 1
+            sin_administrar.append((comp.ocultar(asociacion[0]), -1, f"asociación {comp.ocultar(str(asociacion[1]))}"))
+    solo_estado = sorted(set(comp.reglas_estado) - vistas)
+    solo_estado_asoc = sorted(comp.asociaciones_estado - asociaciones_vivas)
+    return {"politicas": len(politicas), "grupos": grupos, "sin_administrar": sorted(sin_administrar),
+            "solo_estado": [(comp.ocultar(p), n) for p, n in solo_estado],
+            "solo_estado_asoc": [(comp.ocultar(p), comp.ocultar(str(a))) for p, a in solo_estado_asoc]}
+
+
+def objetos_de_manifiestos(carpeta: str) -> set[tuple[str, str, str]]:
+    """(kind, espacio, nombre) de cada documento de los YAML de una carpeta.
+
+    Lector mínimo (sin PyYAML): basta con kind y metadata.name/namespace en
+    bloque, que es como están escritos los manifiestos del repo.
+    """
+    objetos = set()
+    for ruta in sorted(glob.glob(os.path.join(carpeta, "*.y*ml"))):
+        with open(ruta, encoding="utf-8") as archivo:
+            texto = archivo.read()
+        for documento in re.split(r"^---\s*$", texto, flags=re.MULTILINE):
+            tipo, meta, sangria_meta = None, {}, None
+            en_meta = False
+            for linea in documento.splitlines():
+                if not linea.strip() or linea.lstrip().startswith("#"):
+                    continue
+                sangria = len(linea) - len(linea.lstrip())
+                if sangria == 0:
+                    en_meta = linea.startswith("metadata:")
+                    coincide = re.match(r"kind:\s*([A-Za-z0-9]+)", linea)
+                    if coincide:
+                        tipo = coincide.group(1)
+                    continue
+                if en_meta:
+                    sangria_meta = sangria if sangria_meta is None else sangria_meta
+                    coincide = re.match(r"\s*(name|namespace):\s*['\"]?([^'\"\s#]+)", linea)
+                    if sangria == sangria_meta and coincide:
+                        meta[coincide.group(1)] = coincide.group(2)
+            if tipo and meta.get("name"):
+                objetos.add((tipo, meta.get("namespace", ""), meta["name"]))
+    return objetos
+
+
+def primer_gestor(meta: dict[str, Any]) -> str | None:
+    """Quién creó el objeto según managedFields (la entrada más antigua)."""
+    campos = [c for c in meta.get("managedFields") or [] if c.get("manager")]
+    if not campos:
+        return None
+    return min(campos, key=lambda c: c.get("time") or "")["manager"]
+
+
+def origen_k8s(objeto: dict[str, Any], manifiestos: set[tuple[str, str, str]],
+               servicios: set[tuple[str, str]]) -> tuple[str, str]:
+    """(clase, motivo) de un objeto de Kubernetes. Las clases son las del resto del inventario."""
+    meta = objeto.get("metadata") or {}
+    tipo, espacio, nombre = objeto.get("kind", ""), meta.get("namespace", ""), meta.get("name", "")
+    if (tipo, espacio, nombre) in manifiestos:
+        return "administrado", "manifiesto del repositorio (app/demo/k8s, paquete de GitOps)"
+    if meta.get("ownerReferences"):
+        return "derivado", "lo crea un controlador a partir de otro objeto"
+    if (tipo, nombre) in AUTOMATICOS_POR_ESPACIO and espacio:
+        return "derivado", "lo crea Kubernetes en cada espacio"
+    if tipo == "Endpoints" and (espacio, nombre) in servicios:
+        return "derivado", "extremos de un Service"
+    if tipo in TIPOS_DERIVADOS_K8S:
+        return "derivado", f"{tipo} que asigna Kubernetes"
+    # Los espacios del sistema van antes que el gestor: GKE crea con kubectl
+    # algunos objetos de kube-system, y Autopilot no deja escribir en ellos.
+    if espacio and ESPACIOS_DEL_SISTEMA.match(espacio):
+        return "de_google", "espacio del sistema (kube-*, gke-*, gmp-*...)"
+    gestor = primer_gestor(meta)
+    if gestor and GESTORES_DE_USUARIO.match(gestor):
+        return "no_administrado", f"creado con {gestor} y no está en el repositorio"
+    if gestor and GESTORES_DEL_SISTEMA.match(gestor):
+        return "de_google", "lo creó un componente de Kubernetes o de GKE"
+    if tipo == "Namespace" and (ESPACIOS_DEL_SISTEMA.match(nombre) or nombre == "default"):
+        return "de_google", "espacio del sistema (kube-*, gke-*, gmp-*...)"
+    if espacio == "default" and nombre == "kubernetes":
+        return "de_google", "servicio del plano de control"
+    etiquetas = meta.get("labels") or {}
+    if any(e in etiquetas for e in ETIQUETAS_DEL_SISTEMA) or any(e.startswith("components.gke.io/") for e in etiquetas):
+        return "de_google", "etiqueta de complemento de GKE"
+    if not espacio and nombre.startswith(PREFIJOS_DEL_SISTEMA):
+        return "de_google", "objeto de clúster con nombre del sistema"
+    if tipo == "CustomResourceDefinition" and GRUPOS_DEL_SISTEMA.search(nombre):
+        return "de_google", "definición de un grupo de Google o de Kubernetes"
+    return "no_administrado", "sin origen conocido"
+
+
+def comparar_kubernetes(carpeta: str, manifiestos: set[tuple[str, str, str]]) -> dict[str, Any] | None:
+    """Clasifica los objetos de cada clúster bajado en k8s/<clúster>/."""
+    base = os.path.join(carpeta, "k8s")
+    if not os.path.isdir(base):
+        return None
+    resultado = {}
+    for cluster in sorted(os.listdir(base)):
+        ruta = os.path.join(base, cluster)
+        if not os.path.isdir(ruta):
+            continue
+        if os.path.exists(os.path.join(ruta, "SIN_CREDENCIALES")):
+            resultado[cluster] = {"sin_credenciales": True}
+            continue
+        objetos = []
+        for archivo in sorted(glob.glob(os.path.join(ruta, "*.json"))):
+            objetos.extend(leer(archivo).get("items", []))
+        servicios = {((o.get("metadata") or {}).get("namespace", ""), (o.get("metadata") or {}).get("name", ""))
+                     for o in objetos if o.get("kind") == "Service"}
+        grupos = collections.defaultdict(collections.Counter)
+        sin_origen = []
+        espacios = set()
+        for objeto in objetos:
+            meta = objeto.get("metadata") or {}
+            clase, motivo = origen_k8s(objeto, manifiestos, servicios)
+            grupos[clase][motivo] += 1
+            if meta.get("namespace"):
+                espacios.add(meta["namespace"])
+            if clase == "no_administrado":
+                sin_origen.append((objeto.get("kind", ""), meta.get("namespace", ""), meta.get("name", ""), motivo))
+        fallos_ruta = os.path.join(ruta, "fallos.txt")
+        fallos = []
+        if os.path.exists(fallos_ruta):
+            with open(fallos_ruta, encoding="utf-8") as archivo:
+                fallos = [linea.strip() for linea in archivo if linea.strip()]
+        de_app = sorted(e for e in espacios if not ESPACIOS_DEL_SISTEMA.match(e) and e != "default")
+        esperados = {m for m in manifiestos}
+        presentes = {(o.get("kind"), (o.get("metadata") or {}).get("namespace", ""),
+                      (o.get("metadata") or {}).get("name")) for o in objetos}
+        resultado[cluster] = {"total": len(objetos), "grupos": grupos, "sin_origen": sorted(sin_origen),
+                              "espacios_de_aplicacion": de_app, "fallos": fallos,
+                              "manifiestos_ausentes": sorted(esperados - presentes)}
+    return resultado
+
+
+def recortar_k8s(entrada: Any) -> dict[str, Any]:
+    """Deja solo kind, apiVersion y metadata: los datos de Secret y ConfigMap no se guardan."""
+    items = []
+    for objeto in entrada.get("items", []):
+        meta = dict(objeto.get("metadata") or {})
+        meta.pop("annotations", None)  # kubectl guarda aquí la última configuración aplicada, con datos
+        items.append({"kind": objeto.get("kind"), "apiVersion": objeto.get("apiVersion"), "metadata": meta})
+    return {"items": items}
+
+
+def imprimir_grupos(grupos: dict[str, collections.Counter]) -> None:
+    for grupo in ("administrado", "de_google", "derivado", "no_administrado"):
+        print(f"  {grupo}: {sum(grupos[grupo].values())}")
+        for clave, cuenta in grupos[grupo].most_common():
+            print(f"    {cuenta:4d}  {clave}")
+
+
+def informe_permisos_por_recurso(resultado: dict[str, Any] | None) -> int:
+    print("\n== permisos por recurso (search-all-iam-policies)")
+    if resultado is None:
+        print("  no comparado: falta iam_recursos.json")
+        return 0
+    print(f"  {resultado['vivos']} vivos en {resultado['recursos']} recursos, {resultado['estado']} en el estado")
+    imprimir_grupos(resultado["grupos"])
+    for clave, rol, clase in resultado["sin_administrar"]:
+        print(f"  sin administrar: {clave}  {rol}  ({clase})")
+    for tipo, cuenta in sorted(resultado["no_indexados"].items()):
+        print(f"  en el estado, no cubiertos por el índice: {cuenta} en {tipo}")
+    for clave, rol in resultado["faltan"]:
+        print(f"  solo en el estado (el índice puede ir atrasado): {clave}  {rol}")
+    return sum(resultado["grupos"]["no_administrado"].values())
+
+
+def informe_firewall(resultado: dict[str, Any] | None) -> int:
+    print("\n== reglas de las políticas de firewall de red")
+    if resultado is None:
+        print("  no comparado: falta firewall.json")
+        return 0
+    print(f"  políticas: {resultado['politicas']}")
+    imprimir_grupos(resultado["grupos"])
+    for politica, prioridad, motivo in resultado["sin_administrar"]:
+        print(f"  sin administrar: {politica}  prioridad {prioridad}  {motivo}")
+    for politica, prioridad in resultado["solo_estado"]:
+        print(f"  solo en el estado: {politica}  prioridad {prioridad}")
+    for politica, asociacion in resultado["solo_estado_asoc"]:
+        print(f"  asociación solo en el estado: {politica}  {asociacion}")
+    return sum(resultado["grupos"]["no_administrado"].values())
+
+
+def informe_kubernetes(resultado: dict[str, Any] | None, comp: Comparador) -> int:
+    print("\n== objetos de Kubernetes (API del clúster, sin eventos)")
+    if resultado is None:
+        print("  no comparado: no se bajó ningún clúster")
+        return 0
+    total = 0
+    for cluster, datos in resultado.items():
+        nombre = comp.ocultar(cluster)
+        if datos.get("sin_credenciales"):
+            print(f"  {nombre}: no comparado, no hay credenciales de kubectl para este clúster")
+            continue
+        print(f"  {nombre}: {datos['total']} objetos")
+        imprimir_grupos(datos["grupos"])
+        if datos["espacios_de_aplicacion"]:
+            print(f"  espacios de aplicación: {', '.join(datos['espacios_de_aplicacion'])}")
+        else:
+            print("  el clúster no tiene objetos de aplicación (ningún espacio fuera de los del sistema y default)")
+        for tipo, espacio, objeto, motivo in datos["sin_origen"]:
+            print(f"  sin administrar: {tipo}  {espacio or '<clúster>'}/{comp.ocultar(objeto)}  ({motivo})")
+        if datos["manifiestos_ausentes"]:
+            ausentes = ", ".join(f"{t} {e or '<clúster>'}/{n}" for t, e, n in datos["manifiestos_ausentes"])
+            print(f"  del repositorio y ausentes en el clúster: {ausentes}")
+        if datos["fallos"]:
+            print(f"  tipos que no se pudieron listar ({len(datos['fallos'])}): {', '.join(datos['fallos'])}")
+        total += sum(datos["grupos"]["no_administrado"].values())
+    return total
+
+
 def main(argumentos: list[str]) -> int:
+    if argumentos[:1] == ["recortar-k8s"]:
+        json.dump(recortar_k8s(json.load(sys.stdin)), sys.stdout)
+        return 0
     estricto = "--estricto" in argumentos
+    manifiestos = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "app", "demo", "k8s")
+    for argumento in argumentos:
+        if argumento.startswith("--manifiestos="):
+            manifiestos = argumento.split("=", 1)[1]
     posicionales = [a for a in argumentos if not a.startswith("--")]
     if len(posicionales) != 2:
         print(__doc__.strip().split("Uso:")[-1].strip(), file=sys.stderr)
@@ -288,7 +710,9 @@ def main(argumentos: list[str]) -> int:
     print(f"Recursos en el estado:    {comparador.recursos_estado}  (raíces: {', '.join(comparador.raices)})")
     for grupo in ("administrado", "kubernetes", "derivado", "indice_viejo", "no_administrado"):
         print(f"\n== {grupo}: {sum(grupos[grupo].values())}")
-        if grupo != "kubernetes":
+        if grupo == "kubernetes":
+            print("  (copia del índice; los objetos se clasifican abajo con la API de cada clúster)")
+        else:
             for clave, cuenta in grupos[grupo].most_common():
                 print(f"  {cuenta:4d}  {clave}")
     if apis:
@@ -306,8 +730,14 @@ def main(argumentos: list[str]) -> int:
             roles = ", ".join(sorted({rol for rol, _ in pares}))
             print(f"  fuera del estado, {clase}: {len(pares)}  ({roles})")
 
-    total = sum(grupos["no_administrado"].values())
-    print(f"\nSin administrar: {total}")
+    activos_sin = sum(grupos["no_administrado"].values())
+    permisos_sin = informe_permisos_por_recurso(comparar_permisos_por_recurso(carpeta, comparador))
+    firewall_sin = informe_firewall(comparar_firewall(carpeta, comparador))
+    k8s_sin = informe_kubernetes(comparar_kubernetes(carpeta, objetos_de_manifiestos(manifiestos)), comparador)
+
+    total = activos_sin + permisos_sin + firewall_sin + k8s_sin
+    print(f"\nSin administrar: {total}  (activos {activos_sin}, permisos por recurso {permisos_sin}, "
+          f"firewall {firewall_sin}, Kubernetes {k8s_sin})")
     return 1 if estricto and total else 0
 
 

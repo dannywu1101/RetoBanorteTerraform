@@ -3,7 +3,10 @@
 # Shielded VM, Workload Identity y auto-reparación vienen activados siempre.
 
 locals {
-  name = "bnt-${var.env}-app-gke"
+  # Sin sufijo, el nombre de la convención. El sufijo existe para un segundo
+  # clúster en el mismo proyecto (el de DR): cambia también la cuenta de los nodos.
+  suffix = var.name_suffix == "" ? "" : "-${var.name_suffix}"
+  name   = "bnt-${var.env}-app-gke${local.suffix}"
 
   # Roles mínimos para que los nodos escriban logs y métricas y bajen imágenes.
   node_roles = toset([
@@ -19,7 +22,7 @@ locals {
 # Editor sobre todo el proyecto (CIS 4.1).
 resource "google_service_account" "nodes" {
   project      = var.project_id
-  account_id   = "bnt-${var.env}-gke-nodes"
+  account_id   = "bnt-${var.env}-gke-nodes${local.suffix}"
   display_name = "Nodos de ${local.name}"
 }
 
@@ -118,6 +121,16 @@ resource "google_container_cluster" "this" {
 
   resource_labels     = var.labels
   deletion_protection = var.deletion_protection
+
+  # GKE solo acepta una llave de la misma región que el clúster. Sin esto, un
+  # clúster de us-east4 con la llave de us-central1 pasaría el plan y fallaría
+  # a media creación.
+  lifecycle {
+    precondition {
+      condition     = split("/", var.secrets_kms_key)[3] == var.region
+      error_message = "secrets_kms_key debe ser una llave de la misma región que el clúster (${var.region})."
+    }
+  }
 
   depends_on = [google_project_iam_member.nodes]
 }

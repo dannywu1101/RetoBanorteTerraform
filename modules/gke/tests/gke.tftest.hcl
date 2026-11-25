@@ -122,3 +122,60 @@ run "endpoint_dns_abierto_solo_si_se_pide" {
     error_message = "Abrir el endpoint DNS no debe abrir el endpoint por IP: la lista de redes sigue vacía."
   }
 }
+
+# Segundo clúster en el mismo proyecto (el de DR): el sufijo cambia el nombre
+# del clúster y el de la cuenta de los nodos, para que no choquen con el
+# principal.
+run "sufijo_para_un_segundo_cluster_en_el_proyecto" {
+  command = plan
+
+  variables {
+    name_suffix      = "dr"
+    region           = "us-east4"
+    subnet_self_link = "https://www.googleapis.com/compute/v1/projects/bnt-sandbox-test/regions/us-east4/subnetworks/bnt-prod-net-spoke-use4-snet"
+    secrets_kms_key  = "projects/bnt-sandbox-test/locations/us-east4/keyRings/bnt-prod-sec-use4-kr/cryptoKeys/gke"
+  }
+
+  assert {
+    condition     = google_container_cluster.this.name == "bnt-prod-app-gke-dr" && google_container_cluster.this.location == "us-east4"
+    error_message = "Con sufijo, el clúster debe llamarse bnt-<env>-app-gke-<sufijo>."
+  }
+
+  assert {
+    condition     = google_service_account.nodes.account_id == "bnt-prod-gke-nodes-dr"
+    error_message = "Con sufijo, la cuenta de los nodos debe ser distinta de la del clúster principal."
+  }
+
+  # El segundo clúster es tan cerrado como el primero.
+  assert {
+    condition     = google_container_cluster.this.private_cluster_config[0].enable_private_nodes && length(google_container_cluster.this.master_authorized_networks_config[0].cidr_blocks) == 0 && google_container_cluster.this.control_plane_endpoints_config[0].dns_endpoint_config[0].allow_external_traffic == false
+    error_message = "El clúster con sufijo debe ser privado: nodos sin IP pública y plano de control cerrado."
+  }
+
+  assert {
+    condition     = google_container_cluster.this.database_encryption[0].key_name == "projects/bnt-sandbox-test/locations/us-east4/keyRings/bnt-prod-sec-use4-kr/cryptoKeys/gke"
+    error_message = "El clúster de us-east4 debe cifrar los Secrets con la llave de us-east4."
+  }
+}
+
+run "falla_con_sufijo_invalido" {
+  command = plan
+
+  variables {
+    name_suffix = "DR_2"
+  }
+
+  expect_failures = [var.name_suffix]
+}
+
+# Los Secrets no se pueden cifrar con una llave de otra región: GKE lo rechaza
+# al crear el clúster. Aquí falla desde el plan.
+run "falla_con_llave_de_otra_region" {
+  command = plan
+
+  variables {
+    region = "us-east4"
+  }
+
+  expect_failures = [google_container_cluster.this]
+}

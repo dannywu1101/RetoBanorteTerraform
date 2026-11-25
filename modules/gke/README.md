@@ -33,6 +33,7 @@ No modules.
 | <a name="input_env"></a> [env](#input\_env) | Entorno: dev, qa o prod. | `string` | n/a | yes |
 | <a name="input_labels"></a> [labels](#input\_labels) | Etiquetas obligatorias de Banorte. | `map(string)` | n/a | yes |
 | <a name="input_master_authorized_cidrs"></a> [master\_authorized\_cidrs](#input\_master\_authorized\_cidrs) | Rangos que pueden hablar con el plano de control del clúster. Vacío = solo desde dentro de Google (el pipeline usa la API de GKE, no kubectl). | `list(string)` | `[]` | no |
+| <a name="input_name_suffix"></a> [name\_suffix](#input\_name\_suffix) | Sufijo opcional del nombre del clúster (bnt-<env>-app-gke-<sufijo>) y de la cuenta de sus nodos. Vacío = nombres de la convención. | `string` | `""` | no |
 | <a name="input_network_self_link"></a> [network\_self\_link](#input\_network\_self\_link) | Self-link de la VPC del entorno (salida network\_self\_link de 3-networks). | `string` | n/a | yes |
 | <a name="input_pods_range_name"></a> [pods\_range\_name](#input\_pods\_range\_name) | Nombre del rango secundario para los pods (reservado en 3-networks). | `string` | `"gke-pods"` | no |
 | <a name="input_project_id"></a> [project\_id](#input\_project\_id) | Proyecto donde vive el clúster (en sandbox, el mismo de la red). | `string` | n/a | yes |
