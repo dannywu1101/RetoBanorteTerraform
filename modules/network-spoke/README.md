@@ -55,12 +55,14 @@ No modules.
 | [google_compute_shared_vpc_host_project.this](https://registry.terraform.io/providers/hashicorp/google/latest/docs/resources/compute_shared_vpc_host_project) | resource |
 | [google_compute_subnetwork.proxy_only](https://registry.terraform.io/providers/hashicorp/google/latest/docs/resources/compute_subnetwork) | resource |
 | [google_compute_subnetwork.this](https://registry.terraform.io/providers/hashicorp/google/latest/docs/resources/compute_subnetwork) | resource |
+| [google_dns_policy.logging](https://registry.terraform.io/providers/hashicorp/google/latest/docs/resources/dns_policy) | resource |
 | [google_service_networking_connection.psa](https://registry.terraform.io/providers/hashicorp/google/latest/docs/resources/service_networking_connection) | resource |
 
 ## Inputs
 
 | Name | Description | Type | Default | Required |
 | ---- | ----------- | ---- | ------- | :------: |
+| <a name="input_enable_dns_logging"></a> [enable\_dns\_logging](#input\_enable\_dns\_logging) | Crea una política de DNS que registra las consultas de la VPC del spoke (control CIS 2.12). Apagarlo deja al spoke sin logs de DNS. | `bool` | `true` | no |
 | <a name="input_enable_shared_vpc_host"></a> [enable\_shared\_vpc\_host](#input\_enable\_shared\_vpc\_host) | Convierte el proyecto en host de Shared VPC. Solo en modo landing zone: en sandbox hub y spokes comparten proyecto. | `bool` | `false` | no |
 | <a name="input_env"></a> [env](#input\_env) | Entorno del spoke: dev, qa o prod. | `string` | n/a | yes |
 | <a name="input_flow_log_sampling"></a> [flow\_log\_sampling](#input\_flow\_log\_sampling) | Fracción de flujos que se registran en VPC Flow Logs. La especificación pide 0.5 como mínimo. | `number` | `0.5` | no |
@@ -79,6 +81,7 @@ No modules.
 
 | Name | Description |
 | ---- | ----------- |
+| <a name="output_dns_logging_policy_name"></a> [dns\_logging\_policy\_name](#output\_dns\_logging\_policy\_name) | Nombre de la política de DNS que registra las consultas del spoke (null si enable\_dns\_logging = false). |
 | <a name="output_nat_names"></a> [nat\_names](#output\_nat\_names) | Nombre del Cloud NAT por región. |
 | <a name="output_network_id"></a> [network\_id](#output\_network\_id) | ID de la VPC del spoke. |
 | <a name="output_network_name"></a> [network\_name](#output\_network\_name) | Nombre de la VPC del spoke. |

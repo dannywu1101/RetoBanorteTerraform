@@ -87,6 +87,50 @@ run "subredes_con_pga_y_flow_logs" {
   }
 }
 
+# Control CIS 2.12: Cloud DNS registra las consultas de todas las VPC.
+run "logs_de_dns_activos_por_defecto" {
+  command = plan
+
+  assert {
+    condition     = length(google_dns_policy.logging) == 1
+    error_message = "El spoke debe tener una política de DNS por defecto."
+  }
+
+  assert {
+    condition     = google_dns_policy.logging[0].enable_logging == true
+    error_message = "La política de DNS del spoke debe registrar las consultas."
+  }
+
+  assert {
+    condition     = google_dns_policy.logging[0].name == "bnt-prod-net-spoke-dns-logging-policy"
+    error_message = "El nombre de la política de DNS no sigue la convención."
+  }
+
+  # El reenvío entrante es cosa del hub: la oficina pregunta ahí, no en los spokes.
+  assert {
+    condition     = google_dns_policy.logging[0].enable_inbound_forwarding == false
+    error_message = "La política del spoke no debe abrir reenvío entrante."
+  }
+
+  assert {
+    condition     = length(google_dns_policy.logging[0].networks) == 1
+    error_message = "La política de DNS debe aplicarse a la VPC del spoke y solo a ella."
+  }
+}
+
+run "logs_de_dns_se_pueden_apagar" {
+  command = plan
+
+  variables {
+    enable_dns_logging = false
+  }
+
+  assert {
+    condition     = length(google_dns_policy.logging) == 0
+    error_message = "Con enable_dns_logging = false no debe crearse la política de DNS."
+  }
+}
+
 run "subredes_proxy_only" {
   command = plan
 

@@ -140,6 +140,12 @@ variable "enable_shared_vpc_host" {
   default     = false
 }
 
+variable "enable_dns_logging" {
+  description = "Crea una política de DNS que registra las consultas de la VPC del spoke (control CIS 2.12). Apagarlo deja al spoke sin logs de DNS."
+  type        = bool
+  default     = true
+}
+
 variable "flow_log_sampling" {
   description = "Fracción de flujos que se registran en VPC Flow Logs. La especificación pide 0.5 como mínimo."
   type        = number
