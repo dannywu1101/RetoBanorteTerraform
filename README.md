@@ -58,7 +58,7 @@ Estado por etapa. "Aplicado" significa desplegado en el sandbox.
 
 | # | Objetivo | Estado | Evidencia |
 |---|---|---|---|
-| 1 | Plataforma completa desde cero en menos de 90 min con un solo pipeline | **Parcial.** Medido: 73 recursos de dev, qa y prod en 20 min 21 s. Prod se aplicó en local, no por el pipeline, y `0-bootstrap`, KMS y la red base no partieron de cero | [medición completa](docs/runbooks/medicion-completa-2026-11-23.md) |
+| 1 | Plataforma completa desde cero en menos de 90 min con un solo pipeline | **Parcial.** Medido el 24 nov: 73 recursos de dev, qa y prod en **una corrida** del pipeline, 22 min 32 s de reloj. Con aprobación reducida a 1 persona, y `0-bootstrap`, KMS y la red base no partieron de cero ([límites](#tiempos-medido-y-estimado)) | [una corrida, 24 nov](docs/runbooks/medicion-una-corrida-2026-11-24.md) |
 | 2 | Cero recursos creados a mano en producción | **Parcial.** Medido en el sandbox con dev: 0 activos sin administrar. Falta repetirlo con prod desplegado | [inventario de activos](docs/runbooks/inventario-activos-2026-11-23.md) |
 | 3 | 99.9 %, RPO ≤ 15 min, RTO ≤ 4 h | **Simulacro hecho.** Medido: RPO 4.5 s, promoción de la réplica en us-east4 en 36 s, prod levantado en 15 min. Sin carga real | [simulacro de DR](docs/runbooks/simulacro-dr-2026-11-22.md) |
 | 4 | CIS GCP Foundations sin hallazgos críticos en Security Command Center | **Sin medir en SCC.** Lo que hay: checkov con 0 fallas y 14 supresiones justificadas en el código | `scripts/verificar.sh` |
@@ -174,7 +174,8 @@ en que hay que hacerlo. Resumen para la entrega: [docs/ENTREGA.md](docs/ENTREGA.
 | `3-networks/shared` (hub) desde cero | Pipeline | sin dato | **No medido**: el hub nunca se destruyó | — |
 | `3-networks/dev` desde cero | Pipeline | sin dato | **No medido**. Referencia: la red de qa, mismo módulo, 1 min 36 s | [una corrida, 24 nov](docs/runbooks/medicion-una-corrida-2026-11-24.md) |
 | `6-observability` desde cero | Pipeline | sin dato | **No medido** | — |
-| `5-workloads/dev` (14 recursos: GKE, bucket, cuentas; sin Cloud SQL) | Pipeline | 4 min 34 s | **Medido** | [una corrida, 24 nov](docs/runbooks/medicion-una-corrida-2026-11-24.md) |
+| `5-workloads/dev` (14 recursos: GKE, bucket, cuentas; sin Cloud SQL) | Pipeline | 4 min 34 s a 7 min 36 s (job `workloads-dev`, 3 corridas); 4 min 53 s el 23 nov; el 22 nov la corrida entera tardó 5 min 58 s | **Medido**. Lo que varía es el clúster | [una corrida, 24 nov](docs/runbooks/medicion-una-corrida-2026-11-24.md), [completa, 23 nov](docs/runbooks/medicion-completa-2026-11-23.md), [pipeline, 22 nov](docs/runbooks/medicion-pipeline-2026-11-22.md) |
+| Tramo dev + qa hasta pedir la primera aprobación de prod | Pipeline | 7 min 48 s a 10 min 40 s (3 corridas) | **Medido** | [una corrida, 24 nov](docs/runbooks/medicion-una-corrida-2026-11-24.md) |
 | `5-workloads/dev` con el servidor LLM (18 recursos; sin Cloud SQL) | Pipeline | 8 min 1 s (corrida completa: 9 min 15 s) | **Medido** | [pipeline, 23 nov](docs/runbooks/medicion-pipeline-2026-11-23.md) |
 | Cloud SQL de dev desde cero | Pipeline | sin dato | **No medido**. Referencia: el de prod con HA, 3 min 36 s | [una corrida, 24 nov](docs/runbooks/medicion-una-corrida-2026-11-24.md) |
 | `3-networks/qa` (20 recursos) | Pipeline | 1 min 36 s | **Medido** | [una corrida, 24 nov](docs/runbooks/medicion-una-corrida-2026-11-24.md) |
@@ -249,7 +250,8 @@ nombre 30 días; por eso la llave y el bucket tienen `prevent_destroy`.
 El procedimiento completo está en el
 [runbook de migrar el estado](docs/runbooks/migrar-estado.md). En un proyecto
 nuevo solo aplican sus pasos 0, 1, 3, 8 y 9. Los pasos 2, 4, 5 y 7 movían
-estados locales que existían en el sandbox.
+estados locales que existían en el sandbox. El valor de `TF_ROOTS` de su paso 8
+es viejo: usa el del paso 5 de esta guía.
 
 1. Credenciales: `gcloud auth application-default login`.
 2. Copia `stages/0-bootstrap/terraform.tfvars.example` como
@@ -297,7 +299,7 @@ GitHub. Aquí van los nombres; los valores salen de las salidas de Terraform.
 | `GCP_PROJECT_ID` | `<id-del-proyecto>` | Después de `0-bootstrap` |
 | `COST_CENTER` | `<centro-de-costo>` | Después de `0-bootstrap` |
 | `PROD_APPROVERS` | `<usuario1>,<usuario2>,…` (usuarios de GitHub) | Antes de encender prod |
-| `NOTIFICATION_EMAIL` | `<correo-del-equipo>`. Opcional: vacía, las alertas no tienen canal | Cuando exista el correo |
+| `NOTIFICATION_EMAIL` | `<correo-del-equipo>`. **Ponla aunque sea provisional:** sin definir, los workflows pasan una cadena vacía y la validación de `6-observability` solo acepta `null` o un correo, así que su plan fallaría (deducido del código, sin probar; en el sandbox está definida) | Antes de agregar `observability` |
 | `TF_ROOTS` | Lista JSON de raíces (ver el paso 5) | Antes de encender el pipeline |
 | `PIPELINE_ENABLED` | `true` | Al final: enciende el pipeline |
 | `IMAGE_REPOSITORY` | Salida `image_repository_url` de `2-security` | Después de `2-security`, antes del Build |
@@ -353,8 +355,9 @@ ejecutado) es [aplicar-org-y-proyectos](docs/runbooks/aplicar-org-y-proyectos.md
 
 ### 5. Encender el pipeline y crecer `TF_ROOTS`
 
-**`TF_ROOTS` sin definir vale `["shared","dev"]`**, sin `security`: así el
-pipeline fallaría, porque dev y sus cargas leen las llaves de `security`.
+**`TF_ROOTS` sin definir vale `["shared","dev"]`**, sin `security`. Las redes
+no leen `security`, así que esa corrida pasaría, pero no crearía las llaves de
+KMS, y después `observability` y `workloads-*` fallarían al leerlas.
 Defínela siempre de forma explícita.
 
 En un proyecto nuevo, los planes del CI de una raíz fallan mientras no exista
@@ -587,7 +590,8 @@ Tiempos medidos:
 |---|---|---|
 | Build completo con el pod ya corriendo | 51 s a 1 min 9 s (3 corridas) | corridas del 23 nov |
 | Recrear el cómputo de dev (18 recursos) | 9 min 15 s | [medición del 23 nov](docs/runbooks/medicion-pipeline-2026-11-23.md) |
-| dev + qa + prod (73 recursos) | 20 min 21 s | [medición completa](docs/runbooks/medicion-completa-2026-11-23.md) |
+| dev + qa + prod (73 recursos), prod en local | 20 min 21 s | [medición completa, 23 nov](docs/runbooks/medicion-completa-2026-11-23.md) |
+| dev + qa + prod (73 recursos) en una corrida del pipeline | 22 min 32 s de reloj (20 min 50 s de máquina), con los límites de [Tiempos](#tiempos-medido-y-estimado) | [una corrida, 24 nov](docs/runbooks/medicion-una-corrida-2026-11-24.md) |
 
 ## Interruptores de dev
 
