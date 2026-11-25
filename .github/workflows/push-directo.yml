@@ -19,19 +19,18 @@ jobs:
       pull-requests: read
       issues: write
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # GitHub tarda unos segundos en relacionar el commit de merge con su pull
+      # request: preguntar una sola vez daba falsos positivos. El script
+      # reintenta y solo entonces abre el issue; un error de la API hace fallar
+      # el paso sin abrir issue. Simulación: scripts/alerta-push-directo.prueba.sh
       - name: ¿El commit vino de un pull request?
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           SHA: ${{ github.sha }}
           ACTOR: ${{ github.actor }}
-        run: |
-          prs=$(gh api "repos/$REPO/commits/$SHA/pulls" --jq 'length')
-          if [ "$prs" != "0" ]; then
-            echo "El commit $SHA viene de un pull request."
-            exit 0
-          fi
-          gh issue create --repo "$REPO" \
-            --title "Push directo a main sin pull request ($SHA)" \
-            --body "El usuario @$ACTOR subió el commit $SHA directo a main, sin pull request ni revisión. Revisa el cambio; si toca infraestructura, el pipeline de apply pudo haberlo desplegado."
-          exit 1
+          INTENTOS: "10"
+          ESPERA_SEGUNDOS: "6"
+        run: ./scripts/alerta-push-directo.sh

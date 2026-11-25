@@ -1,0 +1,57 @@
+variable "state_bucket" {
+  description = "Bucket de estado (salida state_bucket de 0-bootstrap); de ahí se leen 3-networks y 2-security."
+  type        = string
+
+  validation {
+    condition     = can(regex("^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$", var.state_bucket))
+    error_message = "state_bucket debe ser un nombre de bucket válido."
+  }
+}
+
+variable "sql_tier" {
+  description = "Tamaño de Cloud SQL. qa usa la máquina compartida más chica (barata, sin HA)."
+  type        = string
+  default     = "db-f1-micro"
+}
+
+variable "deletion_protection" {
+  description = "Protección contra borrado del clúster y de la base. false en qa para poder apagar el sandbox."
+  type        = bool
+  default     = false
+}
+
+variable "app" {
+  description = "Etiqueta app."
+  type        = string
+  default     = "workloads"
+}
+
+variable "owner" {
+  description = "Etiqueta owner."
+  type        = string
+  default     = "gcp-desarrolladores"
+}
+
+# TODO(equipo): centro de costo real; no se asume un valor.
+variable "cost_center" {
+  description = "Etiqueta cost_center."
+  type        = string
+
+  validation {
+    condition     = can(regex("^[a-z0-9_-]{1,63}$", var.cost_center))
+    error_message = "cost_center debe usar solo minúsculas, dígitos, guiones o guion bajo."
+  }
+}
+
+# Acceso temporal a kubectl (p. ej. una prueba). Se pasa con -var al aplicar y
+# se vuelve a aplicar vacío al terminar; nunca se deja en un tfvars.
+variable "master_authorized_cidrs" {
+  description = "IP individuales (/32) que pueden usar kubectl contra el clúster. Vacío = nadie desde internet (ADR 0009)."
+  type        = list(string)
+  default     = []
+
+  validation {
+    condition     = alltrue([for c in var.master_authorized_cidrs : can(cidrhost(c, 0)) && endswith(c, "/32")])
+    error_message = "master_authorized_cidrs solo acepta IP individuales con /32; nunca rangos ni 0.0.0.0/0."
+  }
+}

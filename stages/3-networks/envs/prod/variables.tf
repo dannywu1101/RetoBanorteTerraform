@@ -27,11 +27,21 @@ variable "subnets" {
         gke-services = "10.30.128.0/20"
       }
     }
-    # DR (Diagrama 2). TODO(equipo): el plan de IPs no reserva rangos de GKE
-    # para us-east4; hay que acordarlos antes del simulacro de DR del sprint 6.
+    # DR (Diagrama 2). Rangos de GKE para el clúster de DR, tomados del espacio
+    # libre del /16 de prod (10.30.144.0 - 10.30.239.255, docs/red/plan-ip.md).
+    # Pods en /19 y no en /18 como us-central1 (ADR 0003): en ese espacio no
+    # cabe un /18 alineado (10.30.192.0/18 pisaría el rango de PSA,
+    # 10.30.240.0/20). Un /19 da 8 192 IP: 128 nodos de Autopilot (un /26 por
+    # nodo). Quedan libres 10.30.192.0/19 (contiguo, para ampliar los pods) y
+    # 10.30.224.0/20.
+    # TODO(Banorte): confirmar junto con el resto del plan de direccionamiento.
     use4 = {
       region = "us-east4"
       cidr   = "10.30.16.0/20"
+      secondary_ranges = {
+        gke-pods     = "10.30.160.0/19"
+        gke-services = "10.30.144.0/20"
+      }
     }
   }
 }

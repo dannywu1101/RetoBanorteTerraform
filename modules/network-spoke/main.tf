@@ -53,7 +53,9 @@ resource "google_compute_subnetwork" "this" {
     }
   }
 
-  # Requisito de la especificación: flow logs al 50 % con todos los metadatos.
+  # Flow logs de todos los flujos (muestreo 1.0) con todos los metadatos: lo pide
+  # el control CIS 3.8. La especificación de Banorte pide 0.5 como mínimo;
+  # flow_log_sampling permite bajarlo hasta ahí si el costo de logs lo exige.
   log_config {
     aggregation_interval = "INTERVAL_5_SEC"
     flow_sampling        = var.flow_log_sampling
@@ -73,6 +75,26 @@ resource "google_compute_subnetwork" "proxy_only" {
   ip_cidr_range = each.value.cidr
   purpose       = "REGIONAL_MANAGED_PROXY"
   role          = "ACTIVE"
+}
+
+# --- Logs de consultas DNS (control CIS 2.12) ---
+
+# Cloud DNS solo registra las consultas de una VPC si la VPC tiene una política
+# con enable_logging. La del hub ya la tiene (módulo network-hub); esta cubre al
+# spoke. No abre reenvío entrante: la oficina pregunta al hub, no a los spokes.
+# Una VPC admite una sola política de DNS.
+resource "google_dns_policy" "logging" {
+  count = var.enable_dns_logging ? 1 : 0
+
+  project                   = var.project_id
+  name                      = "${local.name_prefix}-dns-logging-policy"
+  description               = "Registra las consultas DNS del spoke ${var.env}"
+  enable_inbound_forwarding = false
+  enable_logging            = true
+
+  networks {
+    network_url = google_compute_network.this.id
+  }
 }
 
 # --- Salida a internet: Cloud NAT por spoke (ADR 0002) ---
