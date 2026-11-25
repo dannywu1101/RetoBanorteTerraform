@@ -1,0 +1,212 @@
+# Carga del simulacro de DR (docs/runbooks/simulacro-dr-con-carga.md).
+#
+# NO se aplica tal cual: scripts/simulacro-render.sh sustituye los *_PLACEHOLDER
+# y agrega el ConfigMap drill-scripts con writer.sh y traffic.py. Lo que no se
+# sustituya hace fallar el render, no el clúster.
+#
+# Supone que el espacio app ya existe (lo crea el paquete de app/demo) y que el
+# Service demo responde en él: el generador de tráfico apunta a ese Service.
+#
+# Binary Authorization: en dev (DRYRUN) estas imágenes públicas pasan; en prod
+# y en el clúster de DR (ENFORCE) se BLOQUEAN si no están firmadas. Ver
+# "Bloqueo 1" del runbook.
+---
+# Cuenta de Kubernetes app/app: Workload Identity la liga a la cuenta de GCP de
+# la aplicación (stages/5-workloads/envs/<env>/main.tf, local.app_ksa). Con ella
+# el proxy entra a Cloud SQL sin llaves y sin contraseña.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: app
+  namespace: app
+  labels:
+    app.kubernetes.io/part-of: drill
+  annotations:
+    iam.gke.io/gcp-service-account: GSA_EMAIL_PLACEHOLDER
+automountServiceAccountToken: false
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: drill-writer
+  namespace: app
+  labels:
+    app: drill-writer
+    app.kubernetes.io/part-of: drill
+spec:
+  replicas: 1
+  # Nunca dos escritores con el mismo WRITER_ID a la vez.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: drill-writer
+  template:
+    metadata:
+      labels:
+        app: drill-writer
+        app.kubernetes.io/part-of: drill
+    spec:
+      serviceAccountName: app
+      # El proxy obtiene sus credenciales del servidor de metadatos de GKE
+      # (Workload Identity), no del token de Kubernetes.
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        # Sidecar nativo (restartPolicy: Always): arranca antes que el escritor
+        # y vive mientras viva el pod.
+        - name: cloud-sql-proxy
+          image: PROXY_IMAGE_PLACEHOLDER
+          restartPolicy: Always
+          args:
+            - --auto-iam-authn
+            - --private-ip
+            - --port=5432
+            - --health-check
+            - --http-address=0.0.0.0
+            - --http-port=9090
+            - --structured-logs
+            - CONNECTION_NAME_PLACEHOLDER
+          startupProbe:
+            httpGet:
+              path: /startup
+              port: 9090
+            periodSeconds: 2
+            failureThreshold: 60
+          resources:
+            requests:
+              cpu: 250m
+              memory: 256Mi
+              ephemeral-storage: 100Mi
+            limits:
+              cpu: 250m
+              memory: 256Mi
+              ephemeral-storage: 100Mi
+          securityContext:
+            runAsNonRoot: true
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+      containers:
+        - name: writer
+          image: WRITER_IMAGE_PLACEHOLDER
+          command: ["bash", "/drill/writer.sh"]
+          env:
+            - name: WRITER_ID
+              value: WRITER_ID_PLACEHOLDER
+            - name: REGION
+              value: REGION_PLACEHOLDER
+            - name: INTERVAL_S
+              value: "0.2"
+            - name: PGHOST
+              value: 127.0.0.1
+            - name: PGPORT
+              value: "5432"
+            - name: PGDATABASE
+              value: app
+            # Usuario IAM: correo de la cuenta sin ".gserviceaccount.com".
+            - name: PGUSER
+              value: DB_USER_PLACEHOLDER
+            # El cifrado lo pone el proxy; entre el escritor y el proxy es localhost.
+            - name: PGSSLMODE
+              value: disable
+            - name: HOME
+              value: /tmp
+          resources:
+            requests:
+              cpu: 250m
+              memory: 256Mi
+              ephemeral-storage: 100Mi
+            limits:
+              cpu: 250m
+              memory: 256Mi
+              ephemeral-storage: 100Mi
+          securityContext:
+            # Usuario postgres de la imagen oficial (no root).
+            runAsUser: 999
+            runAsGroup: 999
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: scripts
+              mountPath: /drill
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: scripts
+          configMap:
+            name: drill-scripts
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: drill-traffic
+  namespace: app
+  labels:
+    app: drill-traffic
+    app.kubernetes.io/part-of: drill
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: drill-traffic
+  template:
+    metadata:
+      labels:
+        app: drill-traffic
+        app.kubernetes.io/part-of: drill
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: traffic
+          image: TRAFFIC_IMAGE_PLACEHOLDER
+          command: ["python", "-u", "/drill/traffic.py"]
+          env:
+            # Service de la aplicación EN ESTE clúster (no hay ruta entre regiones).
+            - name: TARGET_URL
+              value: http://demo.app.svc.cluster.local/
+            - name: REGION
+              value: REGION_PLACEHOLDER
+            - name: RATE
+              value: "5"
+            - name: TIMEOUT_S
+              value: "2"
+            - name: PYTHONDONTWRITEBYTECODE
+              value: "1"
+          resources:
+            requests:
+              cpu: 250m
+              memory: 256Mi
+              ephemeral-storage: 100Mi
+            limits:
+              cpu: 250m
+              memory: 256Mi
+              ephemeral-storage: 100Mi
+          securityContext:
+            runAsUser: 65534
+            runAsGroup: 65534
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: scripts
+              mountPath: /drill
+              readOnly: true
+      volumes:
+        - name: scripts
+          configMap:
+            name: drill-scripts

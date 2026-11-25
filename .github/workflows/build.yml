@@ -1,7 +1,8 @@
 # Build: construye la imagen de app/demo, la sube a Artifact Registry, la firma
 # para Binary Authorization (ADR 0012) y la despliega en dev (ADR 0013).
 #
-#   construir -> subir -> tomar el digest -> firmar -> comprobar la firma
+#   construir -> subir -> tomar el digest -> escanear (falla con críticas)
+#     -> firmar -> comprobar la firma
 #     -> desplegar en dev por digest -> comprobar lo que quedó corriendo
 #
 # Dos cuentas sin llaves, por Workload Identity; GCP solo las acepta desde main
@@ -84,6 +85,59 @@ jobs:
           esac
           echo "image=$digest" >> "$GITHUB_OUTPUT"
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+      # Escaneo de vulnerabilidades ANTES de firmar: si la imagen tiene alguna
+      # vulnerabilidad CRÍTICA con arreglo publicado, el paso falla y no se firma
+      # ni se despliega. La imagen ya quedó en Artifact Registry, pero sin firma
+      # Binary Authorization no la admite en ningún clúster.
+      # - Se escanea el mismo digest que se va a firmar. Trivy lo toma del docker
+      #   local o, si no, del registro con la sesión iniciada arriba.
+      # - ignore-unfixed: una crítica sin versión corregida no tiene acción
+      #   posible (subir la base no la quita); bloquear por ella solo detendría
+      #   todo hasta que el proveedor publique el arreglo.
+      # - scanners: vuln, para que un "secreto" detectado no tumbe el paso con
+      #   una tabla de vulnerabilidades vacía; este control es de CVE.
+      # - Sin SARIF ni code scanning: en un repo privado gratuito pide GitHub
+      #   Advanced Security (de pago) y el permiso security-events: write.
+      - name: Escanear vulnerabilidades
+        id: trivy
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: ${{ steps.push.outputs.image }}
+          scanners: vuln
+          severity: CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+          format: json
+          output: ${{ runner.temp }}/trivy.json
+          # Versión de Trivy fijada a mano (es la de la acción): un cambio de
+          # versión queda a la vista en un pull request.
+          version: v0.70.0
+
+      # Corre también si el escaneo falló, para que se vea por qué.
+      - name: Resumen del escaneo
+        if: always() && steps.trivy.outcome != 'skipped'
+        run: |
+          reporte="$RUNNER_TEMP/trivy.json"
+          if [ ! -s "$reporte" ]; then
+            echo "::warning::El escaneo no produjo resultado"
+            echo "### Escaneo de vulnerabilidades: sin resultado" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          # Vulnerabilities puede venir null: [...]? lo trata como vacío.
+          n=$(jq '[.Results[]?.Vulnerabilities[]?] | length' "$reporte")
+          {
+            echo "### Escaneo de vulnerabilidades (Trivy)"
+            echo
+            echo "Críticas con arreglo publicado: **$n** (se ignoran las que no tienen arreglo)"
+            if [ "$n" -gt 0 ]; then
+              echo
+              echo "| CVE | Paquete | Instalada | Corregida en |"
+              echo "|---|---|---|---|"
+              jq -r '.Results[]?.Vulnerabilities[]?
+                | "| \(.VulnerabilityID) | \(.PkgName) | \(.InstalledVersion) | \(.FixedVersion) |"' "$reporte"
+            fi
+          } | tee -a "$GITHUB_STEP_SUMMARY"
 
       # Con el almacén de imágenes actual, docker push sube un ÍNDICE: dentro van
       # la imagen de cada plataforma y un manifiesto de procedencia. GKE comprueba
