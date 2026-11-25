@@ -53,9 +53,10 @@ resource "google_compute_subnetwork" "sim" {
   ip_cidr_range            = var.sim_subnet_cidr
   private_ip_google_access = true
 
+  # Muestreo completo, igual que el hub y los spokes (control CIS 3.8).
   log_config {
     aggregation_interval = "INTERVAL_5_SEC"
-    flow_sampling        = 0.5
+    flow_sampling        = 1.0
     metadata             = "INCLUDE_ALL_METADATA"
   }
 }

@@ -5,7 +5,7 @@
 #   state.tf  llave KMS + bucket de estado cifrado
 #   iam.tf    cuentas de servicio del pipeline (plan y apply)
 #   wif.tf    Workload Identity Federation para GitHub Actions
-#   audit.tf  logs de auditoría de acceso a datos de Cloud Storage
+#   audit.tf  logs de auditoría de todos los servicios (CIS 2.1)
 #
 # OJO: esta etapa es PERMANENTE (ADR 0006). La llave KMS no se puede borrar y
 # un pool de WIF borrado bloquea su nombre 30 días. No se destruye tras demos.
