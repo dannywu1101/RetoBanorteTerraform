@@ -1,0 +1,137 @@
+# ./scripts/inventario-activos.sh --estricto (salida 1), 24 nov 2026, sandbox: hub, dev (clúster sin cargas y Cloud SQL) y 3 restos de la red de prod; qa y prod no desplegados.
+# Kubernetes con credenciales de bnt-dev-app-gke (get-credentials --dns-endpoint). Salida tal cual del script, que ya oculta el ID y el número del proyecto.
+== Estado de Terraform
+  bootstrap
+  security
+  shared
+  dev
+  qa
+  prod
+  workloads-dev
+  workloads-prod
+  observability
+== Cloud Asset Inventory
+== Kubernetes
+  bnt-dev-app-gke: 129 tipos
+
+Activos en el inventario: 1125
+Recursos en el estado:    238  (raíces: bootstrap, dev, observability, prod, qa, security, shared, workloads-dev, workloads-prod)
+
+== administrado: 106
+    30  cloudkms.googleapis.com/CryptoKey
+    21  serviceusage.googleapis.com/Service
+     7  iam.googleapis.com/ServiceAccount
+     7  cloudkms.googleapis.com/KeyRing
+     4  monitoring.googleapis.com/AlertPolicy
+     4  compute.googleapis.com/Subnetwork
+     3  storage.googleapis.com/Bucket
+     3  compute.googleapis.com/Network
+     2  compute.googleapis.com/Address
+     2  artifactregistry.googleapis.com/Repository
+     2  servicenetworking.googleapis.com/Connection
+     2  dns.googleapis.com/ManagedZone
+     2  compute.googleapis.com/Router
+     2  compute.googleapis.com/FirewallPolicy
+     1  binaryauthorization.googleapis.com/Attestor
+     1  container.googleapis.com/Cluster
+     1  monitoring.googleapis.com/NotificationChannel
+     1  sqladmin.googleapis.com/Instance
+     1  secretmanager.googleapis.com/Secret
+     1  dns.googleapis.com/Policy
+     1  compute.googleapis.com/Route
+     1  compute.googleapis.com/Project
+     1  cloudresourcemanager.googleapis.com/Project
+     1  iam.googleapis.com/WorkloadIdentityPool
+     1  binaryauthorization.googleapis.com/Policy
+     1  iam.googleapis.com/WorkloadIdentityPoolProvider
+     1  logging.googleapis.com/LogSink
+     1  iam.googleapis.com/Role
+     1  monitoring.googleapis.com/Dashboard
+
+== kubernetes: 638
+  (copia del índice; los objetos se clasifican abajo con la API de cada clúster)
+
+== derivado: 366
+   156  DNS interno que crea GKE
+    66  imagen o paquete que publica el workflow Build
+    33  API habilitada fuera de Terraform
+    30  versión de una llave administrada
+    17  ruta automática de una VPC administrada
+    14  respaldo de Cloud SQL
+     9  ajuste por zona que crea Compute Engine
+     8  catálogo interno de Google
+     6  fleet por defecto o función que Google activa sola
+     6  registro o regla dentro de una zona DNS
+     4  sink o bucket de logs por defecto de Google
+     4  tema que crea Container Analysis
+     3  Service Directory que crea GKE (Private Service Connect)
+     3  almacén de trazas por defecto de Google
+     2  grupo de nodos que crea Autopilot
+     2  regla que crea GKE para su clúster
+     2  dirección que crea Cloud NAT o Cloud DNS
+     1  facturación del proyecto
+
+== indice_viejo: 8
+     8  container.googleapis.com/NodePool
+
+== no_administrado: 7
+     7  iam.googleapis.com/ServiceAccountKey
+
+APIs habilitadas fuera de Terraform (33): analyticshub, apptopology, autoscaling, backupdr, bigquery, bigqueryconnection, bigquerydatapolicy, bigquerydatatransfer, bigquerymigration, bigqueryreservation, bigquerystorage, cloudapis, cloudtrace, containerfilesystem, containerregistry, dataform, dataplex, datastore, deploymentmanager, file, gkebackup, gkeconnect, logging, monitoring, multiclustermetering, networkconnectivity, oslogin, pubsub, servicemanagement, sql-component, storage-api, storage-component, telemetry
+
+Activos sin administrar:
+  iam.googleapis.com/ServiceAccountKey  projects/<proyecto>/serviceAccounts/<proyecto><cuenta>/keys/95dabe78db8a58f0b666aefa4f59647abcd437a0  [projects/<proyecto>/serviceAccounts/115326385764495054093/keys/95dabe78db8a58f0b666aefa4f59647abcd437a0]
+  iam.googleapis.com/ServiceAccountKey  projects/<proyecto>/serviceAccounts/bnt-common-build@<proyecto>.iam.gserviceaccount.com/keys/cec2ea7b35a2b4ba9d0ed4c889c93b10d5e79af6  [projects/<proyecto>/serviceAccounts/112053315633774017488/keys/cec2ea7b35a2b4ba9d0ed4c889c93b10d5e79af6]
+  iam.googleapis.com/ServiceAccountKey  projects/<proyecto>/serviceAccounts/bnt-common-deploy@<proyecto>.iam.gserviceaccount.com/keys/115333ddc24545f697b9fdaa3618b3c6b838d2f0  [projects/<proyecto>/serviceAccounts/107007035180381443391/keys/115333ddc24545f697b9fdaa3618b3c6b838d2f0]
+  iam.googleapis.com/ServiceAccountKey  projects/<proyecto>/serviceAccounts/bnt-common-tf-apply@<proyecto>.iam.gserviceaccount.com/keys/f78574ac009e14d227ecf9a981494018009dd007  [projects/<proyecto>/serviceAccounts/108454586565627811782/keys/f78574ac009e14d227ecf9a981494018009dd007]
+  iam.googleapis.com/ServiceAccountKey  projects/<proyecto>/serviceAccounts/bnt-common-tf-plan@<proyecto>.iam.gserviceaccount.com/keys/70e68621ec6e1229565aff0b3e6e121dd0c4429a  [projects/<proyecto>/serviceAccounts/113124230774701576605/keys/70e68621ec6e1229565aff0b3e6e121dd0c4429a]
+  iam.googleapis.com/ServiceAccountKey  projects/<proyecto>/serviceAccounts/bnt-dev-app@<proyecto>.iam.gserviceaccount.com/keys/7c7cc70baded28ba29ab6df01e5e0a65516dcb28  [projects/<proyecto>/serviceAccounts/114383453612061233524/keys/7c7cc70baded28ba29ab6df01e5e0a65516dcb28]
+  iam.googleapis.com/ServiceAccountKey  projects/<proyecto>/serviceAccounts/bnt-dev-gke-nodes@<proyecto>.iam.gserviceaccount.com/keys/5a7d310d6975ed1ed1a6bf519ae554d436b4083e  [projects/<proyecto>/serviceAccounts/105321601116622852437/keys/5a7d310d6975ed1ed1a6bf519ae554d436b4083e]
+
+== permisos a nivel de proyecto: 72 vivos, 53 en el estado, 53 coinciden, 0 solo en el estado
+  fuera del estado, agente de servicio de Google: 18  (roles/anthosconfigmanagement.serviceAgent, roles/artifactregistry.serviceAgent, roles/binaryauthorization.serviceAgent, roles/compute.instanceGroupManagerServiceAgent, roles/compute.serviceAgent, roles/container.defaultNodeServiceAgent, roles/container.serviceAgent, roles/containeranalysis.ServiceAgent, roles/containerregistry.ServiceAgent, roles/editor, roles/file.serviceAgent, roles/gkehub.serviceAgent, roles/logging.serviceAgent, roles/multiclustermetering.serviceAgent, roles/pubsub.serviceAgent, roles/redis.serviceAgent, roles/run.serviceAgent, roles/servicenetworking.serviceAgent)
+  fuera del estado, persona: 1  (roles/owner)
+
+== permisos por recurso (search-all-iam-policies)
+  70 vivos en 41 recursos, 54 en el estado
+  administrado: 52
+      34  cryptoKeys
+      11  serviceAccounts
+       4  buckets
+       2  repositories
+       1  attestors
+  de_google: 18
+      18  miembro de conveniencia del bucket (dueños, editores y lectores del proyecto)
+  derivado: 0
+  no_administrado: 0
+  en el estado, no cubiertos por el índice: 2 en notes
+
+== reglas de las políticas de firewall de red
+  políticas: 2
+  administrado: 11
+       9  regla
+       2  asociación
+  de_google: 8
+       8  regla por defecto de la política
+  derivado: 0
+  no_administrado: 0
+
+== objetos de Kubernetes (API del clúster, sin eventos)
+  bnt-dev-app-gke: 1032 objetos
+  administrado: 0
+  de_google: 859
+     579  lo creó un componente de Kubernetes o de GKE
+     280  espacio del sistema (kube-*, gke-*, gmp-*...)
+  derivado: 173
+      81  lo crea un controlador a partir de otro objeto
+      40  Lease que asigna Kubernetes
+      22  lo crea Kubernetes en cada espacio
+      14  CiliumIdentity que asigna Kubernetes
+       8  extremos de un Service
+       7  IPAddress que asigna Kubernetes
+       1  ServiceCIDR que asigna Kubernetes
+  no_administrado: 0
+  el clúster no tiene objetos de aplicación (ningún espacio fuera de los del sistema y default)
+  del repositorio y ausentes en el clúster: Deployment app/demo, Namespace <clúster>/app, Service app/demo, ServiceAccount app/demo
+
+Sin administrar: 7  (activos 7, permisos por recurso 0, firewall 0, Kubernetes 0)
