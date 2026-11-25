@@ -106,6 +106,9 @@ module "sql" {
   name_suffix       = var.sql_name_suffix
   high_availability = true
 
+  # Con Backup and DR (backup.tf) la instancia no usa respaldos nativos.
+  native_backups_enabled = !var.backup_dr_enabled
+
   # Réplica de lectura en la región de DR, cifrada con la llave de esa región.
   dr_replica = {
     region  = "us-east4"

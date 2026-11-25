@@ -190,3 +190,61 @@ run "falla_con_sufijo_invalido" {
 
   expect_failures = [var.name_suffix]
 }
+
+# Interruptor de los respaldos nativos (ADR 0023): Backup and DR los reemplaza y
+# una instancia no puede usar los dos. Por defecto siguen encendidos (dev no cambia).
+run "respaldos_nativos_encendidos_por_defecto" {
+  command = plan
+
+  assert {
+    condition     = var.native_backups_enabled == true && output.native_backups_enabled == true
+    error_message = "Por defecto la instancia debe seguir con sus respaldos nativos."
+  }
+
+  assert {
+    condition     = google_sql_database_instance.primary.settings[0].backup_configuration[0].point_in_time_recovery_enabled == true
+    error_message = "Por defecto el PITR nativo debe seguir encendido."
+  }
+}
+
+run "apaga_respaldos_nativos_y_pitr_para_backup_and_dr" {
+  command = plan
+
+  variables {
+    env                    = "prod"
+    tier                   = "db-custom-2-7680"
+    high_availability      = true
+    native_backups_enabled = false
+    dr_replica = {
+      region  = "us-east4"
+      kms_key = "projects/bnt-sandbox-test/locations/us-east4/keyRings/bnt-prod-sec-use4-kr/cryptoKeys/sql"
+    }
+  }
+
+  assert {
+    condition     = google_sql_database_instance.primary.settings[0].backup_configuration[0].enabled == false
+    error_message = "Con native_backups_enabled = false no debe haber respaldos nativos (los hace Backup and DR)."
+  }
+
+  assert {
+    condition     = google_sql_database_instance.primary.settings[0].backup_configuration[0].point_in_time_recovery_enabled == false
+    error_message = "Con native_backups_enabled = false el PITR nativo debe apagarse (lo gobierna el plan de Backup and DR)."
+  }
+
+  assert {
+    condition     = output.native_backups_enabled == false
+    error_message = "La salida native_backups_enabled debe reflejar el bloque de respaldo de la instancia."
+  }
+
+  # La alta disponibilidad y la réplica no dependen del interruptor.
+  assert {
+    condition     = google_sql_database_instance.primary.settings[0].availability_type == "REGIONAL" && length(google_sql_database_instance.dr_replica) == 1
+    error_message = "Apagar los respaldos nativos no debe quitar la alta disponibilidad ni la réplica de DR."
+  }
+
+  # La réplica nunca lleva bloque de respaldo: Cloud SQL no respalda réplicas.
+  assert {
+    condition     = length(google_sql_database_instance.dr_replica[0].settings[0].backup_configuration) == 0
+    error_message = "La réplica no debe declarar respaldos."
+  }
+}

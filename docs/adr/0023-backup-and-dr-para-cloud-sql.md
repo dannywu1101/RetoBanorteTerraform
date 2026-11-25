@@ -88,6 +88,23 @@ retención mínima: conviene decidirlo antes del primer apply en prod.
   réplica de us-east4, hay que volver a asociarla a un plan.
 - **Hora de la ventana** (`backup_start_hour`): sin valor por defecto, decide el equipo.
 
+## Cableado en prod (PR `feat/backup-dr-prod`, sin aplicar)
+
+Lo de la sección anterior, salvo la hora de la ventana que ya se propuso:
+
+- `modules/cloud-sql`: `native_backups_enabled` (por defecto `true`; dev no
+  cambia). En `false` apaga `enabled` y `point_in_time_recovery_enabled` de la
+  principal. La réplica nunca tuvo bloque de respaldo.
+- `stages/2-security`: agente `service-<número>@gcp-sa-backupdr.iam.gserviceaccount.com`
+  (`google_project_service_identity`) con `roles/cloudkms.cryptoKeyEncrypterDecrypter`
+  **solo** sobre la llave `sql` de prod-usc1. La cuenta de la bóveda no recibe
+  nada: la instancia y la bóveda están en el mismo proyecto. La cuenta de apply
+  ya tiene `cloudsql.instances.updateBackupDrConfig` por `roles/cloudsql.admin`.
+- `stages/5-workloads/envs/prod/backup.tf`: `backup_dr_enabled` (por defecto
+  `false`), ventana a las 09:00 UTC y 30 días. El pipeline lo enciende con la
+  variable de repo `PROD_BACKUP_DR = true`.
+- Runbook de conmutación: paso 3.1 (la base promovida nace sin respaldos).
+
 ## Costo (ESTIMADO, sin verificar con la calculadora de Google)
 
 Con las tarifas ya investigadas: almacenamiento 0.000061644 USD por GiB-hora y
