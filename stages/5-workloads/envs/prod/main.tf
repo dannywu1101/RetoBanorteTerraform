@@ -94,6 +94,7 @@ resource "google_service_account_iam_member" "app_workload_identity" {
 }
 
 module "sql" {
+  #checkov:skip=CKV_GCP_14: con backup_dr_enabled = true los respaldos nativos se apagan porque los hace Backup and DR (backup.tf, ADR 0023); apagado, siguen los nativos
   source = "../../../../modules/cloud-sql"
 
   project_id        = local.project_id
