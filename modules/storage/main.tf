@@ -1,3 +1,7 @@
+locals {
+  seconds_per_day = 86400
+}
+
 # Bucket de datos de una aplicación: cifrado con llave propia (regla 4), sin
 # acceso público y con versionado para recuperar objetos borrados o dañados.
 resource "google_storage_bucket" "this" {
@@ -37,6 +41,17 @@ resource "google_storage_bucket" "this" {
       action {
         type = "Delete"
       }
+    }
+  }
+
+  # Política de retención (control CIS 2.3), solo si se pide. El proveedor la
+  # recibe en segundos. Con `is_locked = true` el candado es IRREVERSIBLE: ver
+  # la variable `retention_policy`.
+  dynamic "retention_policy" {
+    for_each = var.retention_policy == null ? [] : [var.retention_policy]
+    content {
+      retention_period = retention_policy.value.days * local.seconds_per_day
+      is_locked        = retention_policy.value.is_locked
     }
   }
 
