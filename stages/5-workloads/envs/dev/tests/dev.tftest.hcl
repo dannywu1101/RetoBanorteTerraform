@@ -11,6 +11,7 @@ override_data {
       network_id             = "projects/bnt-sandbox-test/global/networks/bnt-dev-net-spoke-vpc"
       network_self_link      = "https://www.googleapis.com/compute/v1/projects/bnt-sandbox-test/global/networks/bnt-dev-net-spoke-vpc"
       psa_connection_peering = "servicenetworking-googleapis-com"
+      firewall_policy_name   = "bnt-dev-net-fw-policy"
       subnets = {
         usc1 = {
           id                    = "projects/bnt-sandbox-test/regions/us-central1/subnetworks/bnt-dev-net-spoke-usc1-snet"
@@ -152,8 +153,8 @@ run "servidor_llm_apagado_por_defecto" {
   command = plan
 
   assert {
-    condition     = length(module.llm) == 0 && output.llm_endpoint == null
-    error_message = "El servidor LLM cuesta: por defecto no debe existir."
+    condition     = length(module.llm) == 0 && output.llm_endpoint == null && output.llm_instance == null && output.llm_token_secret == null
+    error_message = "El servidor LLM cuesta: por defecto no debe existir (ni la VM, ni su secreto, ni sus reglas)."
   }
 }
 
@@ -164,6 +165,16 @@ run "servidor_llm_encendido" {
     llm_server_enabled = true
   }
 
+  # El rango de pods sale del clúster (en GCP lo llena GKE); aquí se fija al
+  # planear para poder comprobar que llega al firewall.
+  override_resource {
+    target          = module.gke.google_container_cluster.this
+    override_during = plan
+    values = {
+      ip_allocation_policy = { cluster_ipv4_cidr_block = "10.10.64.0/18" }
+    }
+  }
+
   assert {
     condition     = length(module.llm) == 1 && module.llm[0].instance_name == "bnt-dev-app-llm"
     error_message = "dev debe crear el servidor LLM con la convención de nombres."
@@ -172,6 +183,16 @@ run "servidor_llm_encendido" {
   assert {
     condition     = output.llm_instance == "bnt-dev-app-llm"
     error_message = "La raíz debe exponer el nombre de la VM."
+  }
+
+  assert {
+    condition     = module.llm[0].client_cidrs == tolist(["10.10.64.0/18"])
+    error_message = "Al LLM solo deben entrar los pods de dev (rango de pods del clúster), no toda la red."
+  }
+
+  assert {
+    condition     = output.llm_token_secret == "projects/bnt-sandbox-test/secrets/bnt-dev-llm-token"
+    error_message = "La raíz debe exponer el ID del secreto del token (no su valor)."
   }
 }
 

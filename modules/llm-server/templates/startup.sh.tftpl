@@ -1,20 +1,27 @@
 #!/usr/bin/env bash
 # Arranque del servidor LLM. Corre como root en cada inicio y es idempotente:
-# si Ollama ya está instalado en la versión pedida, solo asegura el servicio y
-# el modelo.
+# si Ollama ya está instalado en la versión pedida, solo asegura los servicios,
+# vuelve a leer el token y asegura el modelo.
+#
+# Ollama escucha solo en 127.0.0.1:$OLLAMA_PORT. nginx atiende $PORT y solo
+# reenvía las solicitudes que traen "Authorization: Bearer <token>". El token
+# se lee de Secret Manager con la cuenta de la VM; nunca va en los metadatos.
 set -euo pipefail
 
 VERSION="${ollama_version}"
 SHA256="${ollama_sha256}"
 PORT="${port}"
+OLLAMA_PORT="${ollama_port}"
+SECRETO="${token_secret}"
 MARCA=/var/lib/ollama/.version
+
+export DEBIAN_FRONTEND=noninteractive
 
 if ! id ollama >/dev/null 2>&1; then
   useradd --system --create-home --home-dir /var/lib/ollama --shell /usr/sbin/nologin ollama
 fi
 
 if [ "$(cat "$MARCA" 2>/dev/null || true)" != "$VERSION" ]; then
-  export DEBIAN_FRONTEND=noninteractive
   apt-get update -q
   apt-get install -y -q zstd curl ca-certificates
 
@@ -28,16 +35,22 @@ if [ "$(cat "$MARCA" 2>/dev/null || true)" != "$VERSION" ]; then
   echo "$VERSION" > "$MARCA"
 fi
 
+# nginx viene del repositorio de paquetes de Debian (firmado por apt).
+if ! command -v nginx >/dev/null 2>&1; then
+  apt-get update -q
+  apt-get install -y -q nginx
+fi
+
 cat > /etc/systemd/system/ollama.service <<UNIT
 [Unit]
-Description=Servidor Ollama
+Description=Servidor Ollama (solo loopback; nginx atiende la red)
 After=network-online.target
 Wants=network-online.target
 
 [Service]
 User=ollama
 Group=ollama
-Environment=OLLAMA_HOST=0.0.0.0:$PORT
+Environment=OLLAMA_HOST=127.0.0.1:$OLLAMA_PORT
 Environment=HOME=/var/lib/ollama
 ExecStart=/usr/local/bin/ollama serve
 Restart=always
@@ -53,10 +66,87 @@ UNIT
 systemctl daemon-reload
 systemctl enable --now ollama
 
-# Espera a que el servidor responda (hasta 2 minutos) y descarga el modelo.
+# --- Token: Secret Manager -> configuración de nginx ---
+
+# Lee la última versión del secreto con la cuenta de la VM (servidor de
+# metadatos + API REST; la subred tiene Private Google Access). Reintenta
+# porque el permiso recién creado puede tardar en propagarse.
+leer_token() {
+  local acceso
+  acceso="$(curl -fsS -H 'Metadata-Flavor: Google' \
+    'http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token' |
+    python3 -c 'import json, sys; print(json.load(sys.stdin)["access_token"])')"
+  curl -fsS -H "Authorization: Bearer $acceso" \
+    "https://secretmanager.googleapis.com/v1/$SECRETO/versions/latest:access" |
+    python3 -c 'import base64, json, sys; print(base64.b64decode(json.load(sys.stdin)["payload"]["data"]).decode())'
+}
+
+LLM_TOKEN=""
+for _ in $(seq 1 30); do
+  if LLM_TOKEN="$(leer_token 2>/dev/null)" && [ -n "$LLM_TOKEN" ]; then break; fi
+  LLM_TOKEN=""
+  sleep 10
+done
+
+# Sin un token válido, nginx no se levanta: mejor caído que abierto.
+if ! [[ "$LLM_TOKEN" =~ ^[A-Za-z0-9]{32,}$ ]]; then
+  echo "No se pudo leer un token válido de $SECRETO; nginx queda detenido." >&2
+  systemctl stop nginx || true
+  exit 1
+fi
+
+# El sitio por defecto de Debian escucha en el puerto 80: se quita.
+rm -f /etc/nginx/sites-enabled/default
+
+# Solo root lee el archivo con el token (el proceso maestro de nginx corre
+# como root y lee la configuración antes de bajar privilegios).
+umask 077
+cat > /etc/nginx/conf.d/llm-token.conf <<NGINX
+# Generado por el script de arranque. No editar: se reescribe en cada inicio.
+map \$http_authorization \$llm_autorizado {
+  default 0;
+  "Bearer $LLM_TOKEN" 1;
+}
+NGINX
+chmod 600 /etc/nginx/conf.d/llm-token.conf
+unset LLM_TOKEN
+umask 022
+
+cat > /etc/nginx/conf.d/llm.conf <<NGINX
+# Proxy con token delante de Ollama. Generado por el script de arranque.
+server {
+  listen $PORT default_server;
+  server_name _;
+  server_tokens off;
+  client_max_body_size 16m;
+
+  location / {
+    if (\$llm_autorizado = 0) {
+      return 401;
+    }
+
+    proxy_pass http://127.0.0.1:$OLLAMA_PORT;
+    proxy_http_version 1.1;
+    # Ollama en loopback solo acepta Host de loopback. El token no se reenvía.
+    proxy_set_header Host 127.0.0.1:$OLLAMA_PORT;
+    proxy_set_header Authorization "";
+    proxy_set_header Connection "";
+    # Respuestas en streaming y generaciones lentas en CPU.
+    proxy_buffering off;
+    proxy_read_timeout 600s;
+    proxy_send_timeout 600s;
+  }
+}
+NGINX
+
+nginx -t
+systemctl enable nginx
+systemctl restart nginx
+
+# Espera a que Ollama responda (hasta 2 minutos) y descarga el modelo.
 for _ in $(seq 1 60); do
-  if curl -fsS "http://127.0.0.1:$PORT/api/version" >/dev/null 2>&1; then break; fi
+  if curl -fsS "http://127.0.0.1:$OLLAMA_PORT/api/version" >/dev/null 2>&1; then break; fi
   sleep 2
 done
 
-OLLAMA_HOST="127.0.0.1:$PORT" HOME=/var/lib/ollama /usr/local/bin/ollama pull "${model}"
+OLLAMA_HOST="127.0.0.1:$OLLAMA_PORT" HOME=/var/lib/ollama /usr/local/bin/ollama pull "${model}"

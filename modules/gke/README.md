@@ -52,5 +52,6 @@ No modules.
 | <a name="output_control_plane_access"></a> [control\_plane\_access](#output\_control\_plane\_access) | Acceso al plano de control: dns\_external\_traffic (el endpoint DNS acepta tráfico desde fuera de Google Cloud) y authorized\_cidrs (número de redes autorizadas en el endpoint por IP). |
 | <a name="output_dns_endpoint"></a> [dns\_endpoint](#output\_dns\_endpoint) | Endpoint DNS del plano de control (para kubectl con identidad de Google). |
 | <a name="output_node_service_account"></a> [node\_service\_account](#output\_node\_service\_account) | Cuenta de servicio de los nodos. |
+| <a name="output_pods_cidr"></a> [pods\_cidr](#output\_pods\_cidr) | Rango de IP de los pods, leído del clúster (el rango secundario de pods\_range\_name). |
 | <a name="output_workload_identity_pool"></a> [workload\_identity\_pool](#output\_workload\_identity\_pool) | Pool de Workload Identity del clúster (<proyecto>.svc.id.goog); lo usan las cuentas de las aplicaciones. |
 <!-- END_TF_DOCS -->
