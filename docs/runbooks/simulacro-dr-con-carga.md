@@ -307,7 +307,7 @@ Sigue haciendo falta el bloqueo 3 (la tabla) y acceso a dev (una /32 en
 | 0 | El PR #99 (clúster de DR y rangos de GKE de us-east4) y el #107 (`PROD_DNS_ENDPOINT`) ya están en `main`. Lanzar antes el workflow "Imágenes del simulacro" (bloqueo 1) | — |
 | 1 | Resolver los bloqueos 1, 2 y 3. **Congelar `main`**: durante el simulacro no se fusiona nada (un Apply de prod en medio rompería la topología) | — |
 | 2 | dev en 0 nodos; revisar la cuota (sección 4) | — |
-| 3 | Poner las variables de repo (`TF_ROOTS` con `prod` y `workloads-prod`, `PROD_SQL_NAME_SUFFIX` con un sufijo sin usar en los últimos ~7 días, `PROD_DNS_ENDPOINT = true`) **antes** de fusionar. Luego un solo PR con `dr_cluster_enabled = true` y `gitops_package_digest` (las dos son código: no tienen variable de repo). Al fusionarlo, el Apply corre solo, con sus 2 etapas de aprobación | inicio y fin de cada job (resumen del workflow) |
+| 3 | Poner las variables de repo (`TF_ROOTS` con `prod` y `workloads-prod`, `PROD_SQL_NAME_SUFFIX` con un sufijo sin usar en los últimos ~7 días, `PROD_DNS_ENDPOINT = true`) **antes** de fusionar. Luego un solo PR con `dr_cluster_enabled = true` y `gitops_package_digest` (las dos son código: no tienen variable de repo). Al fusionarlo, el Apply corre solo, con sus 2 etapas de aprobación. **Esperado:** con `prod` y `workloads-prod` ya en `TF_ROOTS`, el plan del CI de ese PR (matriz sobre `TF_ROOTS`) puede fallar en `workloads-prod`, porque la red de prod todavía no está completa (no comprobado); no bloquea la fusión (no hay protección de rama). El drift diario también planea prod mientras esté arriba | inicio y fin de cada job (resumen del workflow) |
 | 3b | **El digest de GitOps no es opcional para este simulacro:** sin él, Config Sync no se configura, no existen el espacio `app` ni el Service `demo` en us-central1, y el render de `usc1` falla al aplicar (espacio inexistente) y el tráfico no tiene a quién pegarle | — |
 | 4 | Crear la tabla en la primaria con `app/drill/sql/schema.sql` (bloqueo 3) | — |
 
@@ -322,8 +322,8 @@ Credenciales por el endpoint DNS (con `PROD_DNS_ENDPOINT = true`):
 y lo mismo con `bnt-prod-app-gke-dr --region=us-east4`.
 
 **Inventario de activos:** las cargas del simulacro (`drill-*`, la cuenta
-`app/app`, el ConfigMap `drill-scripts` y el espacio `app` creado a mano en el
-clúster de DR) se crean con `kubectl` y no están en `app/demo/k8s`:
+`app/app` y el ConfigMap `drill-scripts`) se crean con `kubectl` y no están en
+`app/demo/k8s` (el espacio `app` sí está, así que cuenta como administrado):
 `scripts/inventario-activos.sh` las cuenta como **sin administrar** y con
 `--estricto` sale con 1. Medir el inventario antes de aplicar la carga o
 después de borrarla, no durante.
@@ -345,10 +345,19 @@ PROJECT_ID=PROYECTO SQL_INSTANCE=SQL scripts/simulacro-render.sh use4 | kubectl 
 |---|---|---|
 | 1 | `gcloud sql instances patch SQL-dr --no-enable-database-replication --project=PROYECTO` | **`T_corte`** = `startTime` de esa operación; **`T_congelado`** = su `endTime` |
 | 1b | Comprobar el congelamiento (sección 2): `pg_stat_wal_receiver` dos veces en la réplica, con ~10 s de diferencia. Se puede usar el escritor de DR: `kubectl exec ... -c writer -- psql -X -c "..."` | LSN y hora de cada consulta |
-| 2 | Desplegar `demo` en el clúster de DR (variante en frío, sección 3): `sed "s\|IMAGE_PLACEHOLDER\|$DEMO_IMAGE\|" app/demo/k8s/demo.yaml \| kubectl --context "$CTX_USE4" apply -f -`, con `DEMO_IMAGE` = la misma imagen firmada por digest que despliega el paquete de GitOps ("Imagen que despliega" en el resumen del Build: `us-central1-docker.pkg.dev/PROYECTO/bnt-common-images/demo@sha256:...`) | hora del apply |
+| 2 | Desplegar `demo` en el clúster de DR (variante en frío, sección 3), con el comando de abajo | hora del apply |
 | 3 | `gcloud sql instances promote-replica SQL-dr --project=PROYECTO` (**irreversible**) | `startTime` y `endTime` |
 | 4 | Esperar el primer `ok` del escritor de DR y la primera 2xx del tráfico de DR | lo calcula la medición |
 | 5 | ~30 s después del corte: `scripts/simulacro-exportar.sh usc1 <carpeta>` y **borrar la carga de us-central1** (`kubectl delete deployment drill-writer drill-traffic -n app`). La primaria vieja sigue aceptando escrituras: nadie debe escribirle (split-brain) | — |
+
+Paso 2, desplegar `demo` en el clúster de DR. `DEMO_IMAGE` es la misma imagen
+firmada, por digest, que despliega el paquete de GitOps ("Imagen que despliega"
+en el resumen del Build):
+
+```bash
+DEMO_IMAGE=us-central1-docker.pkg.dev/PROYECTO/bnt-common-images/demo@sha256:...
+sed "s|IMAGE_PLACEHOLDER|$DEMO_IMAGE|" app/demo/k8s/demo.yaml | kubectl --context "$CTX_USE4" apply -f -
+```
 
 ```bash
 gcloud sql operations list --instance=SQL-dr --project=PROYECTO --limit=5 \
