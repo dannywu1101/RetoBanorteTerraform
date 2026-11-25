@@ -46,7 +46,7 @@ Documentos relacionados: [plan de IPs](plan-ip.md) ·
 
 - [x] Hub, tres spokes y la DR de prod, con el plan de IPs del equipo.
 - [x] Peering hub ↔ spoke con los flags pedidos (hub exporta, spoke importa) y `routing_mode = GLOBAL`.
-- [x] Private Google Access y flow logs al 50 % con todos los metadatos en todas las subredes.
+- [x] Private Google Access y flow logs con muestreo completo (1.0, control CIS 3.8; antes 0.5) y todos los metadatos en todas las subredes. Las subredes proxy-only no admiten flow logs.
 - [x] Cloud NAT por spoke y por región; ninguna VM ni base de datos con IP pública.
 - [x] Rangos reservados para GKE, balanceadores internos y Private Service Access.
 - [x] Firewall deny-all con IAP, health checks, tráfico interno, on-prem por puertos y negación explícita de los otros entornos. Logging en todas las reglas.
@@ -180,7 +180,7 @@ de GCP.
 
 ### Qué comprueban las pruebas
 
-- Todas las subredes tienen Private Google Access y flow logs al 0.5.
+- Todas las subredes tienen Private Google Access y flow logs al 1.0 por defecto (se pueden bajar hasta 0.5, no menos).
 - Existe la regla deny-all y es la de prioridad más baja; el deny entre entornos se evalúa antes que cualquier allow.
 - Existe un Cloud NAT por cada región de cada spoke.
 - El peering tiene los flags correctos en cada lado.
