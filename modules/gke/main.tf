@@ -41,7 +41,7 @@ resource "google_container_cluster" "this" {
   #checkov:skip=CKV_GCP_65:Google Groups para RBAC requiere un dominio de Google Workspace de Banorte (pendiente 4)
   #checkov:skip=CKV_GCP_24:PodSecurityPolicy fue retirada de Kubernetes; Autopilot aplica sus propias políticas de seguridad de pods
   #checkov:skip=CKV_GCP_12:Autopilot usa siempre GKE Dataplane V2, que aplica NetworkPolicy; no se configura network_policy
-  #checkov:skip=CKV_GCP_61:Autopilot administra la visibilidad intranodo; los flow logs al 50 % ya están en la subred (3-networks)
+  #checkov:skip=CKV_GCP_61:Autopilot administra la visibilidad intranodo; los flow logs con muestreo completo ya están en la subred (3-networks)
   #checkov:skip=CKV_GCP_69:Autopilot usa siempre el GKE metadata server (Workload Identity); no hay node_config que configurar
   project  = var.project_id
   name     = local.name
