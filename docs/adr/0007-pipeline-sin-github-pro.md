@@ -49,7 +49,7 @@ se interpola directo en los comandos.
 | 2 | La aprobación vive en un archivo del repo | Un colaborador con escritura puede editar `apply.yml` en `main` y quitar la aprobación | Igual que 1, más environments con revisores |
 | 3 | La alerta de push directo solo detecta | El cambio ya se aplicó cuando llega el aviso | Igual que 1 |
 | 4 | El plan guardado de prod viaja como artifact | Puede contener valores sensibles en claro (la clave de la VPN real); se borra en 1 día | Separar el estado de la VPN o usar environments |
-| 5 | Minutos de Actions | Plan gratuito: 2,000 min/mes. Estimado: PR ≈ 10 min, apply ≈ 6 min, drift ≈ 4 min/día (≈ 120/mes), cada aprobación hasta 60 min | Vigilar el uso en Settings → Billing |
+| 5 | Minutos de Actions | Plan gratuito: 2,000 min/mes. Estimado: PR ≈ 10 min, apply ≈ 6 min, drift ≈ 4 min/día (≈ 120/mes), cada aprobación hasta 360 min (6 h, subido el 24 nov 2026; antes 60 min y dos corridas caducaron) | Vigilar el uso en Settings → Billing |
 | 6 | "Plan con costo" de §3.6 | No implementado: Infracost necesita una API key | Crear la key gratuita y agregar un paso al CI |
 
 Con la aprobación excluyendo a quien hizo el merge, si Danny hace el merge

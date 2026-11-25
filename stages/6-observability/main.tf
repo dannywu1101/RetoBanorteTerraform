@@ -36,6 +36,11 @@ module "logs_bucket" {
   kms_key        = data.terraform_remote_state.security.outputs.kms_keys["common-usc1"]["gcs"]
   retention_days = var.log_retention_days
   labels         = local.labels
+
+  # CIS 2.3, apagado por defecto (null = el módulo no crea política y el plan
+  # no cambia). Encendido, los logs no se pueden borrar ni sobrescribir durante
+  # log_retention_days y el candado es IRREVERSIBLE: ver log_retention_locked.
+  retention_policy = var.log_retention_locked ? { days = var.log_retention_days, is_locked = true } : null
 }
 
 # Auditoría, firewall, flow logs de las VPC y GKE van al bucket cifrado.

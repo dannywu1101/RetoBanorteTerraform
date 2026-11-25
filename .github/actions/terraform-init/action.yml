@@ -6,7 +6,7 @@ description: Autentica en GCP con Workload Identity e inicializa una raíz de Te
 
 inputs:
   root:
-    description: "Nombre de la raíz: security, observability, shared, dev, qa, prod, workloads-dev o workloads-prod"
+    description: "Nombre de la raíz: security, observability, shared, dev, qa, prod, workloads-dev, workloads-qa o workloads-prod"
     required: true
   service_account:
     description: Cuenta de servicio a usar (plan o apply)
