@@ -116,6 +116,12 @@ run "cuenta_de_la_aplicacion" {
 run "sin_paquete_aprobado_no_hay_gitops" {
   command = plan
 
+  # Explícito: durante un levantamiento el valor por defecto lleva el digest
+  # aprobado (PR de promoción) y vuelve a null al limpiar.
+  variables {
+    gitops_package_digest = null
+  }
+
   assert {
     condition     = length(module.config_sync) == 0
     error_message = "Sin un digest aprobado no debe configurarse Config Sync."
@@ -156,12 +162,18 @@ run "falla_si_se_abre_un_rango" {
 
 # --- Clúster de DR en us-east4 (dr.tf) ---
 
-run "cluster_de_dr_apagado_por_defecto" {
+run "cluster_de_dr_apagado" {
   command = plan
 
+  # Explícito: el PR del levantamiento lo enciende por defecto y el de
+  # limpieza lo vuelve a apagar.
+  variables {
+    dr_cluster_enabled = false
+  }
+
   assert {
-    condition     = var.dr_cluster_enabled == false && length(module.gke_dr) == 0
-    error_message = "El clúster de DR cuesta y ocupa cuota: debe estar apagado por defecto."
+    condition     = length(module.gke_dr) == 0
+    error_message = "Con el clúster de DR apagado no debe crearse."
   }
 
   assert {
@@ -288,6 +300,7 @@ run "endpoint_dns_abierto_sin_cluster_de_dr" {
 
   variables {
     dns_endpoint_external_access = true
+    dr_cluster_enabled           = false
   }
 
   assert {

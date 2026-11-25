@@ -34,7 +34,7 @@ variable "deletion_protection" {
 variable "dr_cluster_enabled" {
   description = "Crea el clúster GKE de DR de prod en us-east4 (bnt-prod-app-gke-dr). false = no existe."
   type        = bool
-  default     = false
+  default     = true
 }
 
 variable "app" {
@@ -66,7 +66,9 @@ variable "cost_center" {
 variable "gitops_package_digest" {
   description = "Digest (sha256:...) del paquete aprobado para prod. Cambiarlo por pull request es promover a prod."
   type        = string
-  default     = null
+  # Paquete del Build 45718833508 (merge del #124, 25 nov 2026): imagen
+  # demo firmada, Trivy sin críticas.
+  default = "sha256:ddf21807c577eb01f35eda328df287c585f905842c0c79ab462697d120af6a4d"
 }
 
 # Endpoint DNS del plano de control abierto a internet, protegido con IAM
