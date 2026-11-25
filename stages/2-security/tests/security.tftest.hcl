@@ -215,3 +215,23 @@ run "llaves_y_apis_de_memorystore_y_cloud_run" {
     error_message = "Los keyrings common no llevan llaves de Memorystore ni de Cloud Run."
   }
 }
+
+# Control CIS 4.4: OS Login para todo el proyecto, no solo en cada instancia.
+run "os_login_a_nivel_de_proyecto" {
+  command = plan
+
+  assert {
+    condition     = google_compute_project_metadata_item.os_login.key == "enable-oslogin"
+    error_message = "El metadato de proyecto debe ser enable-oslogin."
+  }
+
+  assert {
+    condition     = google_compute_project_metadata_item.os_login.value == "TRUE"
+    error_message = "OS Login debe quedar activo (TRUE) a nivel de proyecto."
+  }
+
+  assert {
+    condition     = google_compute_project_metadata_item.os_login.project == "bnt-sandbox-test"
+    error_message = "El metadato debe ponerse en el proyecto de la etapa."
+  }
+}
