@@ -36,6 +36,16 @@ resource "google_project_iam_member" "this" {
   member  = "serviceAccount:${google_service_account.this.email}"
 }
 
+# CIS 1.6 y 1.8: la VM corre con la cuenta propia.
+# Para eso la cuenta de apply debe poder actuar como la cuenta de la VM: se
+# le da solo sobre esa cuenta, no sobre el proyecto (0-bootstrap ya no da
+# roles/iam.serviceAccountUser de proyecto).
+resource "google_service_account_iam_member" "apply_act_as" {
+  service_account_id = google_service_account.this.name
+  role               = "roles/iam.serviceAccountUser"
+  member             = "serviceAccount:${var.apply_service_account}"
+}
+
 resource "google_compute_instance" "this" {
   project      = var.project_id
   name         = local.name
@@ -100,4 +110,6 @@ resource "google_compute_instance" "this" {
     model          = var.model
     port           = local.port
   })
+
+  depends_on = [google_service_account_iam_member.apply_act_as]
 }

@@ -134,11 +134,12 @@ variable "apply_sa_roles" {
     "roles/artifactregistry.admin",             # repositorio de imágenes y sus permisos
     "roles/gkehub.admin",                       # fleet y Config Sync (GitOps de prod)
     # 5-workloads
-    "roles/container.admin",          # clústeres GKE
-    "roles/cloudsql.admin",           # instancias, bases y usuarios IAM
-    "roles/storage.admin",            # buckets de datos
-    "roles/iam.serviceAccountAdmin",  # cuentas de la app y de los nodos
-    "roles/iam.serviceAccountUser",   # GKE actúa como la cuenta de los nodos
+    "roles/container.admin", # clústeres GKE
+    "roles/cloudsql.admin",  # instancias, bases y usuarios IAM
+    "roles/storage.admin",   # buckets de datos
+    # Crea las cuentas de la app y de los nodos y se da Service Account User
+    # solo sobre cada una (CIS 1.6 y 1.8: nunca a nivel de proyecto).
+    "roles/iam.serviceAccountAdmin",
     "roles/compute.instanceAdmin.v1", # VM del servidor LLM (ADR 0015)
     "roles/redis.admin",              # Memorystore (incluye leer la contraseña de AUTH, ADR 0017)
     "roles/run.admin",                # servicios de Cloud Run y sus invocadores
@@ -150,6 +151,13 @@ variable "apply_sa_roles" {
   validation {
     condition     = length(setintersection(toset(var.apply_sa_roles), toset(["roles/owner", "roles/editor", "roles/viewer"]))) == 0
     error_message = "La cuenta del pipeline no puede tener roles básicos (owner, editor, viewer)."
+  }
+
+  # CIS 1.6 y 1.8: actuar como otra cuenta se da por cuenta (en 5-workloads,
+  # modules/gke, llm-server y cloud-run), nunca sobre todo el proyecto.
+  validation {
+    condition     = length(setintersection(toset(var.apply_sa_roles), toset(["roles/iam.serviceAccountUser", "roles/iam.serviceAccountTokenCreator"]))) == 0
+    error_message = "La cuenta del pipeline no puede tener Service Account User ni Token Creator a nivel de proyecto (CIS 1.6 y 1.8): se dan sobre cada cuenta."
   }
 }
 

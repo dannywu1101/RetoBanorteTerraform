@@ -34,6 +34,16 @@ resource "google_project_iam_member" "nodes" {
   member  = "serviceAccount:${google_service_account.nodes.email}"
 }
 
+# CIS 1.6 y 1.8: GKE crea los nodos con la cuenta propia.
+# Para eso la cuenta de apply debe poder actuar como la cuenta de los nodos: se
+# le da solo sobre esa cuenta, no sobre el proyecto (0-bootstrap ya no da
+# roles/iam.serviceAccountUser de proyecto).
+resource "google_service_account_iam_member" "apply_act_as" {
+  service_account_id = google_service_account.nodes.name
+  role               = "roles/iam.serviceAccountUser"
+  member             = "serviceAccount:${var.apply_service_account}"
+}
+
 resource "google_container_cluster" "this" {
   # Autopilot fija la mayoría de los controles que checkov revisa en clústeres
   # Standard (node pools, imagen de nodos, Shielded VM, metadata server, etc.).
@@ -132,5 +142,5 @@ resource "google_container_cluster" "this" {
     }
   }
 
-  depends_on = [google_project_iam_member.nodes]
+  depends_on = [google_project_iam_member.nodes, google_service_account_iam_member.apply_act_as]
 }

@@ -13,6 +13,8 @@ module "llm" {
   source = "../../../../modules/llm-server"
   count  = var.llm_server_enabled ? 1 : 0
 
+  apply_service_account = local.apply_sa
+
   project_id = local.project_id
   env        = local.env
   zone       = "${local.region}-a"

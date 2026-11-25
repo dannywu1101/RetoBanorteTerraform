@@ -5,13 +5,14 @@
 mock_provider "google" {}
 
 variables {
-  project_id = "bnt-sandbox-test"
-  env        = "dev"
-  name       = "demo"
-  image      = "us-central1-docker.pkg.dev/bnt-sandbox-test/bnt-common-images/demo@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-  kms_key    = "projects/bnt-sandbox-test/locations/us-central1/keyRings/bnt-dev-sec-usc1-kr/cryptoKeys/run"
-  network_id = "projects/bnt-sandbox-test/global/networks/bnt-dev-vpc"
-  subnet_id  = "projects/bnt-sandbox-test/regions/us-central1/subnetworks/bnt-dev-usc1"
+  project_id            = "bnt-sandbox-test"
+  env                   = "dev"
+  name                  = "demo"
+  image                 = "us-central1-docker.pkg.dev/bnt-sandbox-test/bnt-common-images/demo@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  kms_key               = "projects/bnt-sandbox-test/locations/us-central1/keyRings/bnt-dev-sec-usc1-kr/cryptoKeys/run"
+  network_id            = "projects/bnt-sandbox-test/global/networks/bnt-dev-vpc"
+  subnet_id             = "projects/bnt-sandbox-test/regions/us-central1/subnetworks/bnt-dev-usc1"
+  apply_service_account = "bnt-common-tf-apply@bnt-sandbox-test.iam.gserviceaccount.com"
   labels = {
     env         = "dev"
     app         = "workloads"
@@ -351,4 +352,30 @@ run "rechaza_la_subred_como_self_link" {
   }
 
   expect_failures = [var.subnet_id]
+}
+
+# CIS 1.6 y 1.8: la cuenta de apply recibe Service Account User solo sobre la
+# cuenta del servicio, no sobre todo el proyecto.
+run "service_account_user_solo_sobre_la_cuenta_del_servicio" {
+  command = plan
+
+  assert {
+    condition     = google_service_account_iam_member.apply_act_as.role == "roles/iam.serviceAccountUser"
+    error_message = "La cuenta de apply debe recibir Service Account User sobre la cuenta del servicio."
+  }
+
+  assert {
+    condition     = google_service_account_iam_member.apply_act_as.member == "serviceAccount:${var.apply_service_account}"
+    error_message = "Service Account User debe ir a la cuenta de apply recibida."
+  }
+}
+
+run "falla_con_cuenta_de_apply_mal_escrita" {
+  command = plan
+
+  variables {
+    apply_service_account = "user:alguien@example.com"
+  }
+
+  expect_failures = [var.apply_service_account]
 }

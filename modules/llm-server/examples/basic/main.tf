@@ -14,6 +14,9 @@ terraform {
 module "llm_dev" {
   source = "../.."
 
+  # Salida apply_service_account de 0-bootstrap.
+  apply_service_account = "bnt-common-tf-apply@bnt-sandbox-ejemplo.iam.gserviceaccount.com"
+
   project_id = "bnt-sandbox-ejemplo"
   env        = "dev"
   zone       = "us-central1-a"

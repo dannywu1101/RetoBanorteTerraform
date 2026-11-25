@@ -23,11 +23,13 @@ No modules.
 | [google_compute_instance.this](https://registry.terraform.io/providers/hashicorp/google/latest/docs/resources/compute_instance) | resource |
 | [google_project_iam_member.this](https://registry.terraform.io/providers/hashicorp/google/latest/docs/resources/project_iam_member) | resource |
 | [google_service_account.this](https://registry.terraform.io/providers/hashicorp/google/latest/docs/resources/service_account) | resource |
+| [google_service_account_iam_member.apply_act_as](https://registry.terraform.io/providers/hashicorp/google/latest/docs/resources/service_account_iam_member) | resource |
 
 ## Inputs
 
 | Name | Description | Type | Default | Required |
 | ---- | ----------- | ---- | ------- | :------: |
+| <a name="input_apply_service_account"></a> [apply\_service\_account](#input\_apply\_service\_account) | Correo de la cuenta que ejecuta terraform apply (salida apply\_service\_account de 0-bootstrap). Recibe roles/iam.serviceAccountUser solo sobre la cuenta de la VM que crea este módulo. | `string` | n/a | yes |
 | <a name="input_boot_image"></a> [boot\_image](#input\_boot\_image) | Imagen del sistema. Con GPU hace falta una imagen que traiga los controladores de NVIDIA. | `string` | `"projects/debian-cloud/global/images/family/debian-12"` | no |
 | <a name="input_disk_size_gb"></a> [disk\_size\_gb](#input\_disk\_size\_gb) | Tamaño del disco (sistema, Ollama y modelos). Cuenta contra la cuota SSD\_TOTAL\_GB de la región. | `number` | `50` | no |
 | <a name="input_env"></a> [env](#input\_env) | Entorno: dev, qa o prod. Se usa en los nombres. | `string` | n/a | yes |

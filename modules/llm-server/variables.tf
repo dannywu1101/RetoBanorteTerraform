@@ -151,3 +151,15 @@ variable "labels" {
     error_message = "labels.managed_by debe ser 'terraform'."
   }
 }
+
+# CIS 1.6 y 1.8: la cuenta que corre terraform apply recibe Service Account
+# User solo sobre la cuenta que crea este módulo, no sobre todo el proyecto.
+variable "apply_service_account" {
+  description = "Correo de la cuenta que ejecuta terraform apply (salida apply_service_account de 0-bootstrap). Recibe roles/iam.serviceAccountUser solo sobre la cuenta de la VM que crea este módulo."
+  type        = string
+
+  validation {
+    condition     = can(regex("^[a-z][a-z0-9-]{4,28}[a-z0-9]@[a-z][a-z0-9-]{4,28}[a-z0-9]\\.iam\\.gserviceaccount\\.com$", var.apply_service_account))
+    error_message = "apply_service_account debe ser el correo de una cuenta de servicio del proyecto (<id>@<proyecto>.iam.gserviceaccount.com)."
+  }
+}

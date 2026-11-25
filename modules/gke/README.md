@@ -23,11 +23,13 @@ No modules.
 | [google_container_cluster.this](https://registry.terraform.io/providers/hashicorp/google/latest/docs/resources/container_cluster) | resource |
 | [google_project_iam_member.nodes](https://registry.terraform.io/providers/hashicorp/google/latest/docs/resources/project_iam_member) | resource |
 | [google_service_account.nodes](https://registry.terraform.io/providers/hashicorp/google/latest/docs/resources/service_account) | resource |
+| [google_service_account_iam_member.apply_act_as](https://registry.terraform.io/providers/hashicorp/google/latest/docs/resources/service_account_iam_member) | resource |
 
 ## Inputs
 
 | Name | Description | Type | Default | Required |
 | ---- | ----------- | ---- | ------- | :------: |
+| <a name="input_apply_service_account"></a> [apply\_service\_account](#input\_apply\_service\_account) | Correo de la cuenta que ejecuta terraform apply (salida apply\_service\_account de 0-bootstrap). Recibe roles/iam.serviceAccountUser solo sobre la cuenta de los nodos que crea este módulo. | `string` | n/a | yes |
 | <a name="input_deletion_protection"></a> [deletion\_protection](#input\_deletion\_protection) | Impide borrar el clúster con terraform destroy. true en prod; false en dev para poder apagar el sandbox. | `bool` | `true` | no |
 | <a name="input_dns_endpoint_external_access"></a> [dns\_endpoint\_external\_access](#input\_dns\_endpoint\_external\_access) | Permite llegar al plano de control por su endpoint DNS desde fuera de Google Cloud (p. ej. GitHub Actions). El acceso se sigue controlando con IAM; el endpoint por IP no cambia. false = solo desde dentro de Google Cloud. | `bool` | `false` | no |
 | <a name="input_env"></a> [env](#input\_env) | Entorno: dev, qa o prod. | `string` | n/a | yes |

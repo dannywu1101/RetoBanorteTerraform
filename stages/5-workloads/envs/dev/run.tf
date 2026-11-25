@@ -14,6 +14,8 @@ module "run" {
   source = "../../../../modules/cloud-run"
   count  = var.run_image_digest == null ? 0 : 1
 
+  apply_service_account = local.apply_sa
+
   project_id = local.project_id
   env        = local.env
   name       = "demo"

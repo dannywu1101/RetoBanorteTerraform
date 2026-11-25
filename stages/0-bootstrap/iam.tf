@@ -74,12 +74,16 @@ resource "google_project_iam_member" "plan" {
 }
 
 resource "google_project_iam_member" "apply" {
-  # 5-workloads crea las cuentas de la app y de los nodos y GKE debe actuar como
-  # la de los nodos: sin estos roles el pipeline no puede desplegar cómputo.
-  # Riesgo aceptado (ADR 0006): la cuenta de apply solo la usan los miembros del
-  # equipo desde main y sus otros permisos de IAM están limitados por condición.
-  #checkov:skip=CKV_GCP_41:El pipeline crea y usa las cuentas de la app y de los nodos; mitigado en ADR 0006
-  #checkov:skip=CKV_GCP_49:El pipeline crea y usa las cuentas de la app y de los nodos; mitigado en ADR 0006
+  # 5-workloads crea las cuentas de la app y de los nodos: sin
+  # serviceAccountAdmin el pipeline no puede desplegar cómputo. Service Account
+  # User NO va aquí (CIS 1.6 y 1.8): cada módulo que crea una cuenta que el
+  # pipeline usa (gke, llm-server, cloud-run) se lo da solo sobre esa cuenta.
+  # Riesgo aceptado (ADR 0006 y 0022): serviceAccountAdmin incluye
+  # setIamPolicy sobre cualquier cuenta del proyecto, así que la cuenta de apply
+  # podría darse Service Account User sobre otra; solo la usan los miembros del
+  # equipo desde main y sus permisos de proyecto de IAM están limitados por
+  # condición.
+  #checkov:skip=CKV_GCP_49:serviceAccountAdmin para crear las cuentas de 5-workloads; Service Account User va por cuenta (CIS 1.6); riesgo en ADR 0006 y 0022
   for_each = toset(var.apply_sa_roles)
 
   project = var.project_id
