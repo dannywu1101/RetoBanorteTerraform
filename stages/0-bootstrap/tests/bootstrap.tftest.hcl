@@ -146,18 +146,65 @@ run "minimo_privilegio" {
   }
 }
 
-run "auditoria_de_acceso_al_estado" {
+# CIS 2.1: auditoría para todos los servicios y todos los usuarios. Incluye a
+# Cloud Storage, así que sigue cubriendo quién leyó el estado (ADR 0005).
+run "auditoria_para_todos_los_servicios" {
   command = plan
 
   assert {
-    condition     = google_project_iam_audit_config.storage.service == "storage.googleapis.com"
-    error_message = "Debe auditarse el acceso a datos de Cloud Storage."
+    condition     = google_project_iam_audit_config.all_services.service == "allServices"
+    error_message = "La auditoría debe cubrir todos los servicios del proyecto (CIS 2.1)."
   }
 
   assert {
-    condition     = toset([for c in google_project_iam_audit_config.storage.audit_log_config : c.log_type]) == toset(["DATA_READ", "DATA_WRITE"])
-    error_message = "Deben registrarse lecturas y escrituras."
+    condition     = toset([for c in google_project_iam_audit_config.all_services.audit_log_config : c.log_type]) == toset(["ADMIN_READ", "DATA_READ", "DATA_WRITE"])
+    error_message = "Deben registrarse ADMIN_READ, DATA_READ y DATA_WRITE."
   }
+
+  assert {
+    condition     = alltrue([for c in google_project_iam_audit_config.all_services.audit_log_config : length(coalesce(c.exempted_members, [])) == 0])
+    error_message = "Ningún usuario puede quedar exento de la auditoría (CIS 2.1)."
+  }
+}
+
+# El interruptor para bajar el volumen: se puede quitar un tipo, a sabiendas
+# de que deja de cumplirse CIS 2.1.
+run "auditoria_con_menos_tipos_de_log" {
+  command = plan
+
+  variables {
+    audit_log_types = ["ADMIN_READ", "DATA_WRITE"]
+  }
+
+  assert {
+    condition     = toset([for c in google_project_iam_audit_config.all_services.audit_log_config : c.log_type]) == toset(["ADMIN_READ", "DATA_WRITE"])
+    error_message = "Solo deben registrarse los tipos pedidos en audit_log_types."
+  }
+
+  assert {
+    condition     = google_project_iam_audit_config.all_services.service == "allServices"
+    error_message = "Con menos tipos la auditoría sigue cubriendo todos los servicios."
+  }
+}
+
+run "falla_con_tipo_de_log_desconocido" {
+  command = plan
+
+  variables {
+    audit_log_types = ["DATA_READ", "TODO"]
+  }
+
+  expect_failures = [var.audit_log_types]
+}
+
+run "falla_sin_tipos_de_log" {
+  command = plan
+
+  variables {
+    audit_log_types = []
+  }
+
+  expect_failures = [var.audit_log_types]
 }
 
 run "permisos_a_grupos" {

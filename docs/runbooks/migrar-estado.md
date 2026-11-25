@@ -203,4 +203,4 @@ gh variable set PIPELINE_ENABLED --body "false"
 - **Un `plan` muestra cambios después de migrar:** no apliques. Restaura el respaldo del paso 2 en su carpeta, cambia temporalmente `backend.tf` por `terraform { backend "local" {} }` y corre `terraform init -migrate-state` para regresar.
 - **Error de permisos sobre el bucket:** el bucket se cifra con KMS; revisa que exista el permiso `storage_agent` sobre la llave (`terraform -chdir=stages/0-bootstrap state list`).
 - **Se borró un estado del bucket:** el bucket tiene versionado. Lista versiones con `gcloud storage ls -a "gs://$BUCKET/3-networks/dev/"` y restaura la anterior.
-- **El pipeline de apply se queda esperando aprobación:** se necesitan 2 aprobaciones de la lista `PROD_APPROVERS` sin contar a quien hizo el merge. Si nadie aprueba en 60 minutos, el despliegue a prod se cancela solo.
+- **El pipeline de apply se queda esperando aprobación:** se necesitan 2 aprobaciones de la lista `PROD_APPROVERS` sin contar a quien hizo el merge. Si nadie aprueba en 6 horas, el despliegue a prod se cancela solo (hasta el 24 nov 2026 eran 60 minutos).
