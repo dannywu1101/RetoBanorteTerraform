@@ -51,6 +51,12 @@ run "simulacion_on_prem" {
     error_message = "La subred simulada debe estar en 192.168.0.0/24."
   }
 
+  # Control CIS 3.8: la subred simulada también registra todos los flujos.
+  assert {
+    condition     = google_compute_subnetwork.sim[0].log_config[0].flow_sampling == 1
+    error_message = "La subred simulada debe muestrear todos los flujos (1.0)."
+  }
+
   assert {
     condition     = google_compute_router.sim[0].bgp[0].asn == 65001
     error_message = "El router simulado debe usar el ASN on-prem."

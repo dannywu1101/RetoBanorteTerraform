@@ -53,7 +53,9 @@ resource "google_compute_subnetwork" "this" {
     }
   }
 
-  # Requisito de la especificación: flow logs al 50 % con todos los metadatos.
+  # Flow logs de todos los flujos (muestreo 1.0) con todos los metadatos: lo pide
+  # el control CIS 3.8. La especificación de Banorte pide 0.5 como mínimo;
+  # flow_log_sampling permite bajarlo hasta ahí si el costo de logs lo exige.
   log_config {
     aggregation_interval = "INTERVAL_5_SEC"
     flow_sampling        = var.flow_log_sampling

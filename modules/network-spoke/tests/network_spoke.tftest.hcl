@@ -72,8 +72,8 @@ run "subredes_con_pga_y_flow_logs" {
   }
 
   assert {
-    condition     = alltrue([for s in google_compute_subnetwork.this : s.log_config[0].flow_sampling == 0.5])
-    error_message = "Los flow logs deben muestrear al 0.5."
+    condition     = alltrue([for s in google_compute_subnetwork.this : s.log_config[0].flow_sampling == 1])
+    error_message = "Los flow logs deben muestrear todos los flujos (1.0) por defecto: control CIS 3.8."
   }
 
   assert {
@@ -290,4 +290,29 @@ run "falla_con_entorno_desconocido" {
   }
 
   expect_failures = [var.env]
+}
+
+# Control CIS 3.8: muestreo completo por defecto; la variable permite bajarlo
+# hasta el mínimo de la especificación de Banorte (0.5), nunca menos.
+run "flow_logs_se_pueden_bajar_al_minimo" {
+  command = plan
+
+  variables {
+    flow_log_sampling = 0.5
+  }
+
+  assert {
+    condition     = alltrue([for s in google_compute_subnetwork.this : s.log_config[0].flow_sampling == 0.5])
+    error_message = "flow_log_sampling debe poder bajarse a 0.5."
+  }
+}
+
+run "falla_con_muestreo_menor_al_minimo" {
+  command = plan
+
+  variables {
+    flow_log_sampling = 0.4
+  }
+
+  expect_failures = [var.flow_log_sampling]
 }
