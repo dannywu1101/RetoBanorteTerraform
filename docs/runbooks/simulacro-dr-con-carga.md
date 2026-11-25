@@ -117,9 +117,31 @@ Nada de esto se cambió. Cada punto es una decisión.
 
 | Opción | Efecto |
 |---|---|
-| **A (recomendada)** Copiar las 3 imágenes a `bnt-common-images` y firmarlas (el índice **y** cada plataforma, como hace el workflow Build) | No debilita la política. El workflow Build solo construye `app/demo`: hace falta cambiarlo o crear uno para el simulacro. Después se pasan los digests nuevos por `PROXY_IMAGE`, `WRITER_IMAGE` y `TRAFFIC_IMAGE` |
+| **A (elegida)** Copiar las 3 imágenes a `bnt-common-images` y firmarlas (el índice **y** la imagen `linux/amd64`, como hace el workflow Build) | No debilita la política. Construido en `.github/workflows/drill-images.yml` (ver abajo), **nunca ejecutado** |
 | B Regla `DRYRUN` temporal para los clústeres de prod en el simulacro | Cambia la política de prod, aunque sea por PR. El simulacro dejaría de probar que prod solo corre imágenes firmadas |
 | C `admissionWhitelistPatterns` con esos digests | También es cambiar la política. Más angosto que B |
+
+**Opción A, cómo se usa.** El workflow "Imágenes del simulacro" se lanza a mano
+(`workflow_dispatch`) y solo funciona desde `main` (la cuenta `bnt-common-build`
+solo se acepta desde ahí). Por cada imagen de `app/drill/images.env`:
+
+1. La copia con `oras cp` a `<repositorio>/drill/<nombre>`, con todo el índice
+   (todas las plataformas): la copia es byte a byte y **el digest no cambia**.
+   El workflow lo comprueba y falla si cambiara. Si la copia ya existe, no la
+   vuelve a copiar (las etiquetas son inmutables) pero firma y comprueba igual.
+2. Firma el índice y la imagen `linux/amd64` y comprueba que las firmas aparecen.
+3. Escribe en el resumen de la corrida los dos digests de cada imagen.
+
+`scripts/simulacro-render.sh` arma por defecto la referencia a la copia
+(`us-central1-docker.pkg.dev/$PROJECT_ID/bnt-common-images/drill/<nombre>@<digest de origen>`);
+el ID del proyecto no se guarda en el repo. Con `IMAGE_ORIGIN=upstream` usa las
+públicas sin firma (solo sirven en dev, en `DRYRUN`).
+
+Sin probar: nada de esto ha corrido contra GCP. En particular, que `oras cp`
+copie desde gcr.io y Docker Hub sin cambiar el digest (se espera, porque copia
+los manifiestos tal cual), el texto exacto con que Artifact Registry dice "no
+existe" y el límite de descargas anónimas de Docker Hub desde los runners de
+GitHub.
 
 ### Bloqueo 2 — Cómo se llega a los clústeres de prod
 
@@ -236,6 +258,10 @@ exportación y medición.
 PROJECT_ID=PROYECTO ENVIRONMENT=dev scripts/simulacro-render.sh usc1 > /tmp/carga-dev.yaml
 ```
 
+Si el workflow "Imágenes del simulacro" todavía no corrió, las copias no
+existen: agregar `IMAGE_ORIGIN=upstream` para usar las públicas (dev las deja
+pasar en `DRYRUN`). Para prod y DR hacen falta las copias firmadas.
+
 Sigue haciendo falta el bloqueo 3 (la tabla) y acceso a dev (una /32 en
 `master_authorized_cidrs` de dev, permitida en dev).
 
@@ -317,9 +343,10 @@ python3 scripts/simulacro_medir.py --cut "<T_corte>" --freeze-end "<T_congelado>
 | `app/drill/writer.sh` | Inserta `(writer, seq)` cada 200 ms, reintenta el mismo `seq` si falla, retoma tras un reinicio y registra una línea por intento | En local contra PostgreSQL 17: 20 filas sin huecos con un reinicio en medio; `dup` y `err` provocados a propósito. **No** con el proxy ni con login IAM |
 | `app/drill/traffic.py` | N solicitudes por segundo a un URL; registra hora, región y código (000 = sin respuesta) | En local contra `http.server` y contra un puerto cerrado |
 | `app/drill/k8s/drill.yaml` | Cuenta `app/app` con Workload Identity, escritor con el proxy como sidecar nativo, generador de tráfico | `kubectl apply --dry-run=client`, sin clúster |
-| `app/drill/images.env` | Digests de las 3 imágenes públicas (24 nov 2026) | — |
+| `app/drill/images.env` | Origen público (por digest, 24 nov 2026) y nombre de la copia de las 3 imágenes | — |
+| `.github/workflows/drill-images.yml` | Copia las 3 imágenes a `bnt-common-images` sin cambiar el digest y firma índice y `linux/amd64` | `actionlint` y el filtro de plataformas contra los índices reales, en local. **Nunca ejecutado** |
 | `app/drill/sql/schema.sql` | Tabla `drill_writes` | En local |
-| `scripts/simulacro-render.sh` | Sustituye las variables y arma el ConfigMap con los scripts | En local |
+| `scripts/simulacro-render.sh` | Sustituye las variables, arma la referencia a las copias firmadas (o a las públicas con `IMAGE_ORIGIN=upstream`) y el ConfigMap con los scripts | En local, con un ID de proyecto de ejemplo |
 | `scripts/simulacro-exportar.sh` | Junta registros y volcados con `kubectl logs` y `exec` | Solo la consulta del volcado, en local |
 | `scripts/simulacro_medir.py` | Calcula RPO, RTO y fallidas | `python3 -m unittest scripts/test_simulacro_medir.py`: sin pérdida, con pérdida, sin recuperación, huecos, reintentos y errores de entrada; y de punta a punta con la salida real del escritor local |
 
