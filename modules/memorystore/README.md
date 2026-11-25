@@ -3,7 +3,7 @@
 
 | Name | Version |
 | ---- | ------- |
-| <a name="requirement_terraform"></a> [terraform](#requirement\_terraform) | >= 1.9 |
+| <a name="requirement_terraform"></a> [terraform](#requirement\_terraform) | >= 1.11 |
 | <a name="requirement_google"></a> [google](#requirement\_google) | ~> 6.0 |
 
 ## Providers
@@ -22,6 +22,9 @@ No modules.
 | Name | Type |
 | ---- | ---- |
 | [google_redis_instance.this](https://registry.terraform.io/providers/hashicorp/google/latest/docs/resources/redis_instance) | resource |
+| [google_secret_manager_secret.auth](https://registry.terraform.io/providers/hashicorp/google/latest/docs/resources/secret_manager_secret) | resource |
+| [google_secret_manager_secret_iam_member.auth_accessor](https://registry.terraform.io/providers/hashicorp/google/latest/docs/resources/secret_manager_secret_iam_member) | resource |
+| [google_secret_manager_secret_version.auth](https://registry.terraform.io/providers/hashicorp/google/latest/docs/resources/secret_manager_secret_version) | resource |
 | [terraform_data.psa](https://registry.terraform.io/providers/hashicorp/terraform/latest/docs/resources/data) | resource |
 
 ## Inputs
@@ -29,6 +32,8 @@ No modules.
 | Name | Description | Type | Default | Required |
 | ---- | ----------- | ---- | ------- | :------: |
 | <a name="input_auth_enabled"></a> [auth\_enabled](#input\_auth\_enabled) | Activa AUTH (contraseña). La contraseña generada queda en el estado de Terraform y el módulo no la expone (ADR 0017). | `bool` | `true` | no |
+| <a name="input_auth_secret_accessors"></a> [auth\_secret\_accessors](#input\_auth\_secret\_accessors) | Cuentas de servicio que pueden leer el secreto con la contraseña, como alias => "serviceAccount:<correo>". Reciben roles/secretmanager.secretAccessor solo sobre ese secreto. | `map(string)` | `{}` | no |
+| <a name="input_auth_secret_kms_key"></a> [auth\_secret\_kms\_key](#input\_auth\_secret\_kms\_key) | Llave KMS del secreto con la contraseña de AUTH, en la región de la instancia (salida kms\_keys["<env>-usc1"]["secrets"] de 2-security). null = no se crea el secreto. | `string` | `null` | no |
 | <a name="input_env"></a> [env](#input\_env) | Entorno: dev, qa o prod. | `string` | n/a | yes |
 | <a name="input_high_availability"></a> [high\_availability](#input\_high\_availability) | true = STANDARD\_HA, con réplica en otra zona y failover automático (prod). false = BASIC, instancia única (dev). | `bool` | `false` | no |
 | <a name="input_kms_key"></a> [kms\_key](#input\_kms\_key) | Llave KMS de la instancia, en la misma región que ella (salida kms\_keys["<env>-usc1"]["redis"] de 2-security). | `string` | n/a | yes |
@@ -46,6 +51,9 @@ No modules.
 
 | Name | Description |
 | ---- | ----------- |
+| <a name="output_auth_secret_accessors"></a> [auth\_secret\_accessors](#output\_auth\_secret\_accessors) | Quién puede leer el secreto de la contraseña, como alias => miembro (vacío si no se creó). |
+| <a name="output_auth_secret_id"></a> [auth\_secret\_id](#output\_auth\_secret\_id) | Nombre del secreto de Secret Manager con la contraseña de AUTH (nunca su valor). null si no se creó. |
+| <a name="output_auth_secret_kms_key"></a> [auth\_secret\_kms\_key](#output\_auth\_secret\_kms\_key) | Llave KMS que cifra el secreto de la contraseña (null si no se creó). |
 | <a name="output_host"></a> [host](#output\_host) | IP privada del endpoint principal. |
 | <a name="output_id"></a> [id](#output\_id) | ID completo de la instancia de Redis. |
 | <a name="output_kms_key"></a> [kms\_key](#output\_kms\_key) | Llave KMS que cifra la instancia. |

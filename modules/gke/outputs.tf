@@ -18,6 +18,11 @@ output "workload_identity_pool" {
   depends_on = [google_container_cluster.this]
 }
 
+output "pods_cidr" {
+  description = "Rango de IP de los pods, leído del clúster (el rango secundario de pods_range_name)."
+  value       = google_container_cluster.this.ip_allocation_policy[0].cluster_ipv4_cidr_block
+}
+
 output "node_service_account" {
   description = "Cuenta de servicio de los nodos."
   value       = google_service_account.nodes.email

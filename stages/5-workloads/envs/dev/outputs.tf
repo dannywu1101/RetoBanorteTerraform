@@ -33,14 +33,24 @@ output "llm_instance" {
   value       = one(module.llm[*].instance_name)
 }
 
+output "llm_token_secret" {
+  description = "ID del secreto con el token del servidor LLM, no su valor (null si está apagado)."
+  value       = one(module.llm[*].token_secret_id)
+}
+
 output "redis_host" {
-  description = "IP privada de Redis (null si está apagado). La contraseña no se expone: ver ADR 0017."
+  description = "IP privada de Redis (null si está apagado). La contraseña no se expone: está en el secreto de redis_auth_secret_id (ADR 0017)."
   value       = one(module.redis[*].host)
 }
 
 output "redis_port" {
   description = "Puerto de Redis (null si está apagado). Con TLS es el 6378."
   value       = one(module.redis[*].port)
+}
+
+output "redis_auth_secret_id" {
+  description = "Secreto de Secret Manager con la contraseña de Redis (solo el nombre; null si está apagado). Lo lee la cuenta de la app (ADR 0017)."
+  value       = one(module.redis[*].auth_secret_id)
 }
 
 output "redis_server_ca_certs" {

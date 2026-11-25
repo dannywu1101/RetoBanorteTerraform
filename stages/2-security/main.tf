@@ -38,6 +38,16 @@ locals {
     run     = { cloud_run = local.agents.cloud_run }                     # imágenes de Cloud Run
   }
 
+  # Backup and DR respalda Cloud SQL de prod con la llave de la instancia, así
+  # que su agente necesita cryptoKeyEncrypterDecrypter sobre la llave sql de
+  # prod-usc1 (sin eso la asociación falla). Solo esa llave: dev y qa no usan
+  # Backup and DR, y prod-use4 no tiene asociación (al promover la réplica,
+  # ver docs/runbooks/conmutacion-dr.md). Fuente:
+  # https://docs.cloud.google.com/backup-disaster-recovery/docs/cloud-console/sql/csql-backup
+  prod_usc1_keys = merge(local.data_keys, {
+    sql = merge(local.data_keys.sql, { backup_dr = local.agents.backup_dr })
+  })
+
   # Un keyring por entorno y región. prod tiene uno en us-east4 porque la
   # réplica de DR necesita una llave en su misma región. common guarda solo la
   # llave del secreto de la VPN (que pertenece al hub), en las dos regiones
@@ -45,7 +55,7 @@ locals {
   keyrings = {
     dev-usc1  = { env = "dev", alias = "usc1", location = "us-central1", keys = local.data_keys }
     qa-usc1   = { env = "qa", alias = "usc1", location = "us-central1", keys = local.data_keys }
-    prod-usc1 = { env = "prod", alias = "usc1", location = "us-central1", keys = local.data_keys }
+    prod-usc1 = { env = "prod", alias = "usc1", location = "us-central1", keys = local.prod_usc1_keys }
     prod-use4 = { env = "prod", alias = "use4", location = "us-east4", keys = local.data_keys }
     # common-usc1 también cifra el bucket de logs centralizado (6-observability)
     # y el repositorio de imágenes (registry.tf).
@@ -72,5 +82,7 @@ module "kms" {
     # Igual para los agentes de Memorystore y Cloud Run.
     google_project_service_identity.redis,
     google_project_service_identity.cloud_run,
+    # Y para el agente de Backup and DR (llave sql de prod-usc1).
+    google_project_service_identity.backup_dr,
   ]
 }

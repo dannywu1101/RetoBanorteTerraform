@@ -70,11 +70,21 @@ spec:
               port: 8080
             periodSeconds: 20
           volumeMounts:
-            # nginx-unprivileged escribe su pid y sus cachés en /tmp.
+            # La raíz es de solo lectura: nginx (Chainguard) escribe su pid en
+            # /run y sus temporales en /var/lib/nginx/tmp. Probado en local con
+            # --read-only y estos tres directorios en tmpfs.
             - name: tmp
               mountPath: /tmp
+            - name: nginx-tmp
+              mountPath: /var/lib/nginx/tmp
+            - name: run
+              mountPath: /run
       volumes:
         - name: tmp
+          emptyDir: {}
+        - name: nginx-tmp
+          emptyDir: {}
+        - name: run
           emptyDir: {}
 ---
 # Solo interno: no hay balanceador público (falta el dominio, ADR 0009).
