@@ -32,18 +32,25 @@ gcloud sql instances promote-replica bnt-prod-app-sql-dr --project=PROYECTO
 
 ### 3.1 Respaldar la base promovida (en cuanto termine la promoción)
 
-**La base promovida nace sin respaldos.** La réplica no tenía (Cloud SQL no
-respalda réplicas) y al promoverla:
+**Comprobar los respaldos de la base promovida.** La documentación de Cloud SQL
+dice que una réplica, al promoverse, queda configurada con respaldos
+automáticos ("When promoted, read replicas are automatically configured with
+backups", *Manage read replicas*,
+https://docs.cloud.google.com/sql/docs/postgres/replication/manage-replicas).
+Aun así:
 
 - **No hereda la asociación de Backup and DR** de la principal (si
   `PROD_BACKUP_DR = true`, `stages/5-workloads/envs/prod/backup.tf`): Backup and
   DR no asocia réplicas y la asociación es de la instancia de us-central1.
 - **No ve los respaldos de la principal:** "Promoted replicas can't access the
   primary instance's backups" (documentación de Cloud SQL, *About Cloud SQL
-  backups*). Tampoco tiene PITR propio hasta encenderlo.
+  backups*).
+- **Sin verificar:** si el PITR queda encendido y con qué retención; los valores
+  automáticos no son los de `modules/cloud-sql`.
 
-Mientras no se haga una de estas dos cosas, **una pérdida de datos en la base
-promovida no tiene recuperación**. Elegir una:
+Correr el `describe` de abajo justo después de promover. Si respaldos o PITR
+salen apagados, o con valores distintos de los del módulo, aplicar una de estas
+dos opciones:
 
 **A. Respaldos nativos en la nueva principal (rápido, para la emergencia).**
 Es un cambio fuera del pipeline: anotarlo como excepción en el reporte y
