@@ -328,6 +328,67 @@ run "falla_si_la_red_de_dr_no_tiene_rangos_de_gke" {
   expect_failures = [output.gke_dr_cluster]
 }
 
+# --- Backup and DR para Cloud SQL (ADR 0023, backup.tf) ---
+# Se lee la salida native_backups_enabled del módulo cloud-sql, que la toma del
+# recurso: comprueba lo que le llega a la instancia, no solo la variable.
+
+run "backup_dr_apagado_por_defecto_y_respaldos_nativos" {
+  command = plan
+
+  assert {
+    condition     = var.backup_dr_enabled == false && length(module.backup_dr) == 0
+    error_message = "Por defecto prod no debe crear bóveda, plan ni asociación de Backup and DR."
+  }
+
+  assert {
+    condition     = module.sql.native_backups_enabled == true
+    error_message = "Con Backup and DR apagado, Cloud SQL de prod debe seguir con sus respaldos nativos."
+  }
+}
+
+run "backup_dr_encendido_apaga_los_respaldos_nativos" {
+  command = plan
+
+  variables {
+    backup_dr_enabled = true
+  }
+
+  assert {
+    condition     = length(module.backup_dr) == 1
+    error_message = "Encendido, prod debe crear la bóveda, el plan y la asociación de Backup and DR."
+  }
+
+  assert {
+    condition     = module.sql.native_backups_enabled == false
+    error_message = "Encendido, Cloud SQL de prod debe apagar sus respaldos nativos (una instancia no puede usar los dos)."
+  }
+
+  # La asociación va a la PRIMARIA (Backup and DR no asocia réplicas).
+  assert {
+    condition     = local.backup_dr_instance == module.sql.instance_name && local.backup_dr_instance == "bnt-prod-app-sql"
+    error_message = "Backup and DR debe asociarse a la instancia principal de Cloud SQL, no a la réplica."
+  }
+
+  assert {
+    condition     = local.backup_dr_settings.start_hour == 9 && local.backup_dr_settings.retention_days == 30
+    error_message = "El respaldo debe empezar a las 09:00 UTC y conservarse 30 días (CLAUDE.md §3.6)."
+  }
+}
+
+run "backup_dr_sigue_el_sufijo_de_la_instancia" {
+  command = plan
+
+  variables {
+    backup_dr_enabled = true
+    sql_name_suffix   = "d"
+  }
+
+  assert {
+    condition     = local.backup_dr_instance == "bnt-prod-app-sql-d"
+    error_message = "Con sufijo, Backup and DR debe asociarse a la instancia con ese nombre."
+  }
+}
+
 # CIS 1.6 y 1.8: la cuenta de apply sale del estado de 0-bootstrap y se pasa a
 # los módulos que crean cuentas, que le dan Service Account User solo sobre
 # ellas.

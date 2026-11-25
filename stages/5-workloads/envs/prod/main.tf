@@ -107,6 +107,7 @@ resource "google_service_account_iam_member" "app_workload_identity" {
 }
 
 module "sql" {
+  #checkov:skip=CKV_GCP_14: con backup_dr_enabled = true los respaldos nativos se apagan porque los hace Backup and DR (backup.tf, ADR 0023); apagado, siguen los nativos
   source = "../../../../modules/cloud-sql"
 
   project_id        = local.project_id
@@ -118,6 +119,9 @@ module "sql" {
   tier              = var.sql_tier
   name_suffix       = var.sql_name_suffix
   high_availability = true
+
+  # Con Backup and DR (backup.tf) la instancia no usa respaldos nativos.
+  native_backups_enabled = !var.backup_dr_enabled
 
   # Réplica de lectura en la región de DR, cifrada con la llave de esa región.
   dr_replica = {

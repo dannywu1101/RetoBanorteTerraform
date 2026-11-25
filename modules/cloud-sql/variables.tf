@@ -117,6 +117,16 @@ variable "backup_retention_count" {
   }
 }
 
+# Backup and DR reemplaza los respaldos nativos (ADR 0023). Se apaga solo en la
+# instancia que tenga una asociación del módulo backup-dr; la réplica nunca
+# lleva respaldos.
+variable "native_backups_enabled" {
+  description = "true = respaldos nativos de Cloud SQL y PITR en la instancia principal. false = los hace Backup and DR (módulo backup-dr); apaga backup_configuration.enabled y point_in_time_recovery_enabled."
+  type        = bool
+  default     = true
+  nullable    = false
+}
+
 variable "pitr_log_retention_days" {
   description = "Días de logs de transacciones para recuperar a cualquier minuto (PITR). Es lo que permite un RPO de minutos."
   type        = number
