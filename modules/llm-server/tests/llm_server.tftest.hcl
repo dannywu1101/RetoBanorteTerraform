@@ -1,6 +1,15 @@
 # Pruebas del módulo llm-server. Proveedor simulado: no tocan GCP.
 
-mock_provider "google" {}
+# Las pruebas con apply necesitan un nombre válido de cuenta: el proveedor
+# valida service_account_id de google_service_account_iam_member (CIS 1.6).
+mock_provider "google" {
+  mock_resource "google_service_account" {
+    defaults = {
+      name  = "projects/bnt-sandbox-test/serviceAccounts/bnt-dev-llm@bnt-sandbox-test.iam.gserviceaccount.com"
+      email = "bnt-dev-llm@bnt-sandbox-test.iam.gserviceaccount.com"
+    }
+  }
+}
 
 variables {
   project_id            = "bnt-sandbox-test"
@@ -9,6 +18,12 @@ variables {
   subnetwork            = "https://www.googleapis.com/compute/v1/projects/bnt-sandbox-test/regions/us-central1/subnetworks/bnt-dev-net-spoke-usc1-snet"
   kms_key               = "projects/bnt-sandbox-test/locations/us-central1/keyRings/bnt-dev-sec-usc1-kr/cryptoKeys/gke"
   apply_service_account = "bnt-common-tf-apply@bnt-sandbox-test.iam.gserviceaccount.com"
+
+  token_kms_key   = "projects/bnt-sandbox-test/locations/us-central1/keyRings/bnt-dev-sec-usc1-kr/cryptoKeys/secrets"
+  firewall_policy = "bnt-dev-net-fw-policy"
+  client_cidrs    = ["10.10.64.0/18"]
+  token_readers   = { app = "serviceAccount:bnt-dev-app@bnt-sandbox-test.iam.gserviceaccount.com" }
+
   labels = {
     env         = "dev"
     app         = "workloads"
@@ -207,6 +222,202 @@ run "falla_con_llave_invalida" {
   }
 
   expect_failures = [var.kms_key]
+}
+
+# --- Token de acceso (nginx delante de Ollama) ---
+
+run "token_en_secret_manager_con_cmek" {
+  command = plan
+
+  assert {
+    condition     = google_secret_manager_secret.token.secret_id == "bnt-dev-llm-token"
+    error_message = "El token va en el secreto bnt-dev-llm-token."
+  }
+
+  assert {
+    condition = (
+      length(google_secret_manager_secret.token.replication[0].user_managed[0].replicas) == 1 &&
+      one(google_secret_manager_secret.token.replication[0].user_managed[0].replicas).location == "us-central1" &&
+      one(google_secret_manager_secret.token.replication[0].user_managed[0].replicas).customer_managed_encryption[0].kms_key_name == var.token_kms_key
+    )
+    error_message = "El secreto se replica solo en la región de la VM y se cifra con la llave secrets (regla 4 y 5)."
+  }
+
+  assert {
+    condition     = google_secret_manager_secret.token.labels["managed_by"] == "terraform" && google_secret_manager_secret.token.labels["env"] == "dev"
+    error_message = "El secreto lleva las etiquetas obligatorias."
+  }
+
+  assert {
+    condition     = random_password.token.length >= 32 && random_password.token.special == false
+    error_message = "El token debe ser largo y solo alfanumérico (va dentro de la configuración de nginx)."
+  }
+}
+
+run "token_se_guarda_en_el_secreto_y_no_en_el_arranque" {
+  # apply con el proveedor simulado: el valor de random_password ya se conoce.
+  command = apply
+
+  assert {
+    condition     = google_secret_manager_secret_version.token.secret == google_secret_manager_secret.token.id && google_secret_manager_secret_version.token.secret_data == random_password.token.result
+    error_message = "La versión del secreto debe guardar el token generado."
+  }
+
+  assert {
+    condition     = !strcontains(google_compute_instance.this.metadata_startup_script, random_password.token.result)
+    error_message = "El token nunca va en los metadatos de la VM: la VM lo lee de Secret Manager al arrancar."
+  }
+
+  assert {
+    condition     = strcontains(google_compute_instance.this.metadata_startup_script, "SECRETO=\"projects/bnt-sandbox-test/secrets/bnt-dev-llm-token\"") && strcontains(google_compute_instance.this.metadata_startup_script, "$SECRETO/versions/latest:access")
+    error_message = "El arranque debe leer el token de su secreto."
+  }
+}
+
+run "nginx_exige_token_y_ollama_solo_en_loopback" {
+  command = plan
+
+  assert {
+    condition     = strcontains(google_compute_instance.this.metadata_startup_script, "OLLAMA_PORT=\"11435\"") && strcontains(google_compute_instance.this.metadata_startup_script, "Environment=OLLAMA_HOST=127.0.0.1:$OLLAMA_PORT") && !strcontains(google_compute_instance.this.metadata_startup_script, "0.0.0.0")
+    error_message = "Ollama solo debe escuchar en 127.0.0.1."
+  }
+
+  assert {
+    condition     = strcontains(google_compute_instance.this.metadata_startup_script, "apt-get install -y -q nginx") && strcontains(google_compute_instance.this.metadata_startup_script, "PORT=\"11434\"") && strcontains(google_compute_instance.this.metadata_startup_script, "listen $PORT default_server")
+    error_message = "nginx debe instalarse con apt y escuchar en el puerto expuesto."
+  }
+
+  assert {
+    condition     = strcontains(google_compute_instance.this.metadata_startup_script, "\"Bearer $LLM_TOKEN\" 1;") && strcontains(google_compute_instance.this.metadata_startup_script, "return 401")
+    error_message = "nginx debe rechazar con 401 lo que no traiga Authorization: Bearer <token>."
+  }
+
+  assert {
+    condition     = strcontains(google_compute_instance.this.metadata_startup_script, "rm -f /etc/nginx/sites-enabled/default")
+    error_message = "El sitio por defecto de nginx (puerto 80) no debe quedar abierto."
+  }
+
+  assert {
+    condition     = output.endpoint == "http://${google_compute_instance.this.network_interface[0].network_ip}:11434"
+    error_message = "El puerto expuesto sigue siendo 11434."
+  }
+}
+
+run "firewall_solo_desde_pods" {
+  command = apply
+
+  assert {
+    condition     = google_compute_network_firewall_policy_rule.allow_clients.match[0].src_ip_ranges == tolist(["10.10.64.0/18"])
+    error_message = "Al puerto solo se entra desde el rango de pods de dev."
+  }
+
+  assert {
+    condition = (
+      google_compute_network_firewall_policy_rule.allow_clients.action == "allow" &&
+      google_compute_network_firewall_policy_rule.allow_clients.direction == "INGRESS" &&
+      length(google_compute_network_firewall_policy_rule.allow_clients.match[0].layer4_configs) == 1 &&
+      google_compute_network_firewall_policy_rule.allow_clients.match[0].layer4_configs[0].ip_protocol == "tcp" &&
+      google_compute_network_firewall_policy_rule.allow_clients.match[0].layer4_configs[0].ports == tolist(["11434"])
+    )
+    error_message = "La regla permite solo tcp:11434."
+  }
+
+  assert {
+    condition = (
+      google_compute_network_firewall_policy_rule.deny_others.action == "deny" &&
+      google_compute_network_firewall_policy_rule.deny_others.match[0].src_ip_ranges == tolist(["0.0.0.0/0"]) &&
+      toset(google_compute_network_firewall_policy_rule.deny_others.match[0].layer4_configs[0].ports) == toset(["11434", "11435"])
+    )
+    error_message = "Todo lo demás se niega en el puerto de nginx y en el de Ollama."
+  }
+
+  assert {
+    # allow-internal de la política de dev tiene prioridad 2000: las dos reglas
+    # deben evaluarse antes, la de permitir primero.
+    condition = (
+      google_compute_network_firewall_policy_rule.allow_clients.priority < google_compute_network_firewall_policy_rule.deny_others.priority &&
+      google_compute_network_firewall_policy_rule.deny_others.priority < 2000 &&
+      google_compute_network_firewall_policy_rule.allow_clients.priority > 1100
+    )
+    error_message = "allow < deny < 2000 (allow-internal), y después de IAP y sondas."
+  }
+
+  assert {
+    condition = (
+      google_compute_network_firewall_policy_rule.allow_clients.target_service_accounts == tolist([google_service_account.this.email]) &&
+      google_compute_network_firewall_policy_rule.deny_others.target_service_accounts == tolist([google_service_account.this.email])
+    )
+    error_message = "Las dos reglas aplican solo a la VM (por su cuenta de servicio)."
+  }
+
+  assert {
+    condition     = google_compute_network_firewall_policy_rule.allow_clients.firewall_policy == var.firewall_policy && google_compute_network_firewall_policy_rule.allow_clients.enable_logging && google_compute_network_firewall_policy_rule.deny_others.enable_logging
+    error_message = "Las reglas van en la política del entorno y con registro."
+  }
+}
+
+run "permiso_solo_sobre_el_secreto" {
+  command = apply
+
+  assert {
+    condition     = toset(keys(google_secret_manager_secret_iam_member.token)) == toset(["vm", "app"])
+    error_message = "Solo la VM y los lectores indicados pueden leer el token."
+  }
+
+  assert {
+    condition     = alltrue([for m in values(google_secret_manager_secret_iam_member.token) : m.role == "roles/secretmanager.secretAccessor" && m.secret_id == google_secret_manager_secret.token.id])
+    error_message = "El permiso es secretAccessor sobre ese secreto, nunca sobre el proyecto."
+  }
+
+  assert {
+    condition     = google_secret_manager_secret_iam_member.token["vm"].member == "serviceAccount:${google_service_account.this.email}" && google_secret_manager_secret_iam_member.token["app"].member == var.token_readers["app"]
+    error_message = "Los miembros deben ser la cuenta de la VM y la de la app."
+  }
+
+  assert {
+    condition     = !contains(keys(google_project_iam_member.this), "roles/secretmanager.secretAccessor")
+    error_message = "La cuenta de la VM no debe leer todos los secretos del proyecto."
+  }
+}
+
+run "falla_sin_rango_de_clientes" {
+  command = plan
+
+  variables {
+    client_cidrs = []
+  }
+
+  expect_failures = [var.client_cidrs]
+}
+
+run "falla_si_se_abre_a_internet" {
+  command = plan
+
+  variables {
+    client_cidrs = ["0.0.0.0/0"]
+  }
+
+  expect_failures = [var.client_cidrs]
+}
+
+run "falla_con_lector_que_no_es_cuenta_de_servicio" {
+  command = plan
+
+  variables {
+    token_readers = { persona = "user:alguien@example.com" }
+  }
+
+  expect_failures = [var.token_readers]
+}
+
+run "falla_con_llave_del_token_invalida" {
+  command = plan
+
+  variables {
+    token_kms_key = "secrets"
+  }
+
+  expect_failures = [var.token_kms_key]
 }
 
 # CIS 1.6 y 1.8: la cuenta de apply recibe Service Account User solo sobre la

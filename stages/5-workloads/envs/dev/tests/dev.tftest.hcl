@@ -11,6 +11,7 @@ override_data {
       network_id             = "projects/bnt-sandbox-test/global/networks/bnt-dev-net-spoke-vpc"
       network_self_link      = "https://www.googleapis.com/compute/v1/projects/bnt-sandbox-test/global/networks/bnt-dev-net-spoke-vpc"
       psa_connection_peering = "servicenetworking-googleapis-com"
+      firewall_policy_name   = "bnt-dev-net-fw-policy"
       subnets = {
         usc1 = {
           id                    = "projects/bnt-sandbox-test/regions/us-central1/subnetworks/bnt-dev-net-spoke-usc1-snet"
@@ -161,8 +162,8 @@ run "servidor_llm_apagado_por_defecto" {
   command = plan
 
   assert {
-    condition     = length(module.llm) == 0 && output.llm_endpoint == null
-    error_message = "El servidor LLM cuesta: por defecto no debe existir."
+    condition     = length(module.llm) == 0 && output.llm_endpoint == null && output.llm_instance == null && output.llm_token_secret == null
+    error_message = "El servidor LLM cuesta: por defecto no debe existir (ni la VM, ni su secreto, ni sus reglas)."
   }
 }
 
@@ -173,6 +174,16 @@ run "servidor_llm_encendido" {
     llm_server_enabled = true
   }
 
+  # El rango de pods sale del clúster (en GCP lo llena GKE); aquí se fija al
+  # planear para poder comprobar que llega al firewall.
+  override_resource {
+    target          = module.gke.google_container_cluster.this
+    override_during = plan
+    values = {
+      ip_allocation_policy = { cluster_ipv4_cidr_block = "10.10.64.0/18" }
+    }
+  }
+
   assert {
     condition     = length(module.llm) == 1 && module.llm[0].instance_name == "bnt-dev-app-llm"
     error_message = "dev debe crear el servidor LLM con la convención de nombres."
@@ -181,6 +192,16 @@ run "servidor_llm_encendido" {
   assert {
     condition     = output.llm_instance == "bnt-dev-app-llm"
     error_message = "La raíz debe exponer el nombre de la VM."
+  }
+
+  assert {
+    condition     = module.llm[0].client_cidrs == tolist(["10.10.64.0/18"])
+    error_message = "Al LLM solo deben entrar los pods de dev (rango de pods del clúster), no toda la red."
+  }
+
+  assert {
+    condition     = output.llm_token_secret == "projects/bnt-sandbox-test/secrets/bnt-dev-llm-token"
+    error_message = "La raíz debe exponer el ID del secreto del token (no su valor)."
   }
 }
 
@@ -193,6 +214,50 @@ run "redis_apagado_por_defecto" {
   assert {
     condition     = length(module.redis) == 0 && output.redis_host == null && output.redis_port == null
     error_message = "Redis cuesta mientras existe: por defecto no debe crearse."
+  }
+
+  # Apagado tampoco hay secreto ni permisos sobre él.
+  assert {
+    condition     = output.redis_auth_secret_id == null
+    error_message = "Con Redis apagado no debe existir el secreto de su contraseña."
+  }
+}
+
+# ADR 0017, sección "Contraseña para la aplicación": la raíz pide al módulo que
+# copie la contraseña a un secreto con la llave secrets de dev y que solo la
+# cuenta de la app pueda leerlo.
+run "redis_encendido_copia_la_contrasena_para_la_app" {
+  command = plan
+
+  variables {
+    redis_enabled = true
+  }
+
+  # El correo de la cuenta no se conoce al planear (la raíz usa el del recurso
+  # para que el permiso espere a que la cuenta exista); se fija aquí.
+  override_resource {
+    target          = google_service_account.app
+    override_during = plan
+    values = {
+      email = "bnt-dev-app@bnt-sandbox-test.iam.gserviceaccount.com"
+      name  = "projects/bnt-sandbox-test/serviceAccounts/bnt-dev-app@bnt-sandbox-test.iam.gserviceaccount.com"
+    }
+  }
+
+  assert {
+    condition     = output.redis_auth_secret_id == "bnt-dev-app-redis-auth"
+    error_message = "Con Redis encendido debe crearse el secreto bnt-dev-app-redis-auth."
+  }
+
+  # Lo que la raíz le pasa al módulo, leído de vuelta por sus salidas.
+  assert {
+    condition     = module.redis[0].auth_secret_kms_key == "projects/bnt-sandbox-test/locations/us-central1/keyRings/bnt-dev-sec-usc1-kr/cryptoKeys/secrets"
+    error_message = "El secreto debe cifrarse con la llave secrets de dev, no con la de Redis ni la de otro entorno."
+  }
+
+  assert {
+    condition     = module.redis[0].auth_secret_accessors == { app = "roles/secretmanager.secretAccessor serviceAccount:bnt-dev-app@bnt-sandbox-test.iam.gserviceaccount.com" }
+    error_message = "Solo la cuenta de la aplicación de dev debe poder leer la contraseña, con secretAccessor."
   }
 }
 
