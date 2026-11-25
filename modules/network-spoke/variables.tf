@@ -140,10 +140,16 @@ variable "enable_shared_vpc_host" {
   default     = false
 }
 
+variable "enable_dns_logging" {
+  description = "Crea una política de DNS que registra las consultas de la VPC del spoke (control CIS 2.12). Apagarlo deja al spoke sin logs de DNS."
+  type        = bool
+  default     = true
+}
+
 variable "flow_log_sampling" {
-  description = "Fracción de flujos que se registran en VPC Flow Logs. La especificación pide 0.5 como mínimo."
+  description = "Fracción de flujos que se registran en VPC Flow Logs. 1.0 (todos) cumple el control CIS 3.8; se puede bajar hasta 0.5, el mínimo de la especificación de Banorte, y entonces el control deja de cumplirse."
   type        = number
-  default     = 0.5
+  default     = 1.0
 
   validation {
     condition     = var.flow_log_sampling >= 0.5 && var.flow_log_sampling <= 1

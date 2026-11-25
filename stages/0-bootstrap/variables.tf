@@ -209,6 +209,20 @@ variable "kms_admin_groups" {
   }
 }
 
+# CIS 2.1 pide los tres tipos. Los logs de acceso a datos se cobran por volumen
+# ingerido: quitar DATA_READ (el más voluminoso) baja el costo pero deja de
+# cumplir el control. El valor por defecto cumple.
+variable "audit_log_types" {
+  description = "Tipos de log de auditoría que se registran para todos los servicios del proyecto. CIS 2.1 exige los tres (ADMIN_READ, DATA_READ, DATA_WRITE); quitar alguno baja el volumen de logs pero incumple el control."
+  type        = set(string)
+  default     = ["ADMIN_READ", "DATA_READ", "DATA_WRITE"]
+
+  validation {
+    condition     = length(var.audit_log_types) > 0 && length(setsubtract(var.audit_log_types, ["ADMIN_READ", "DATA_READ", "DATA_WRITE"])) == 0
+    error_message = "audit_log_types debe tener al menos un tipo y solo admite ADMIN_READ, DATA_READ y DATA_WRITE."
+  }
+}
+
 variable "app" {
   description = "Etiqueta app."
   type        = string

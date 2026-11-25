@@ -53,7 +53,7 @@ No modules.
 
 | Name | Description | Type | Default | Required |
 | ---- | ----------- | ---- | ------- | :------: |
-| <a name="input_flow_log_sampling"></a> [flow\_log\_sampling](#input\_flow\_log\_sampling) | Fracción de flujos que se registran en VPC Flow Logs. La especificación pide 0.5 como mínimo. | `number` | `0.5` | no |
+| <a name="input_flow_log_sampling"></a> [flow\_log\_sampling](#input\_flow\_log\_sampling) | Fracción de flujos que se registran en VPC Flow Logs. 1.0 (todos) cumple el control CIS 3.8; se puede bajar hasta 0.5, el mínimo de la especificación de Banorte, y entonces el control deja de cumplirse. | `number` | `1` | no |
 | <a name="input_googleapis_vip"></a> [googleapis\_vip](#input\_googleapis\_vip) | VIP privada para las APIs de Google: 'restricted' (compatible con VPC-SC) o 'private'. | `string` | `"restricted"` | no |
 | <a name="input_labels"></a> [labels](#input\_labels) | Etiquetas obligatorias de Banorte. Se aplican a los recursos que las soportan. | `map(string)` | n/a | yes |
 | <a name="input_name_prefix"></a> [name\_prefix](#input\_name\_prefix) | Prefijo de nombres con el formato <empresa>-<entorno>-<dominio>-<recurso>. | `string` | `"bnt-common-net-hub"` | no |
