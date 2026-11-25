@@ -17,6 +17,8 @@ resource "google_project_service" "this" {
     # Fase 3: Memorystore y Cloud Run (para que existan sus service agents).
     "redis.googleapis.com",
     "run.googleapis.com",
+    # Backup and DR para Cloud SQL de prod (módulo backup-dr, ADR 0023).
+    "backupdr.googleapis.com",
   ])
 
   project = var.project_id
