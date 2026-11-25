@@ -51,6 +51,12 @@ run "simulacion_on_prem" {
     error_message = "La subred simulada debe estar en 192.168.0.0/24."
   }
 
+  # Control CIS 3.8: la subred simulada también registra todos los flujos.
+  assert {
+    condition     = google_compute_subnetwork.sim[0].log_config[0].flow_sampling == 1
+    error_message = "La subred simulada debe muestrear todos los flujos (1.0)."
+  }
+
   assert {
     condition     = google_compute_router.sim[0].bgp[0].asn == 65001
     error_message = "El router simulado debe usar el ASN on-prem."
@@ -121,4 +127,50 @@ run "falla_vpn_real_sin_secreto" {
   }
 
   expect_failures = [var.vpn_shared_secret_id]
+}
+
+# --- Logs de consultas DNS en la VPC simulada (control CIS 2.12) ---
+
+run "sin_simulacion_no_hay_politica_dns_simulada" {
+  command = plan
+
+  assert {
+    condition     = length(google_dns_policy.sim) == 0
+    error_message = "Sin simulación no debe crearse la política de DNS de la VPC simulada."
+  }
+}
+
+run "simulacion_registra_consultas_dns" {
+  command = plan
+
+  variables {
+    enable_onprem_simulation = true
+  }
+
+  # El id de la red es calculado; se fija para comprobar la liga en el plan.
+  override_resource {
+    target          = google_compute_network.sim
+    override_during = plan
+    values          = { id = "projects/bnt-sandbox-test/global/networks/bnt-sim-onprem-vpc" }
+  }
+
+  assert {
+    condition     = length(google_dns_policy.sim) == 1
+    error_message = "Con simulación debe existir una política de DNS para la VPC simulada."
+  }
+
+  assert {
+    condition     = google_dns_policy.sim[0].enable_logging == true
+    error_message = "La política de DNS de la VPC simulada debe registrar las consultas."
+  }
+
+  assert {
+    condition     = google_dns_policy.sim[0].enable_inbound_forwarding == false
+    error_message = "La VPC simulada no debe abrir reenvío entrante de DNS."
+  }
+
+  assert {
+    condition     = one(google_dns_policy.sim[0].networks[*].network_url) == google_compute_network.sim[0].id
+    error_message = "La política de DNS debe estar ligada a la VPC simulada."
+  }
 }
