@@ -62,6 +62,8 @@ module "gke" {
   master_authorized_cidrs = var.master_authorized_cidrs
   deletion_protection     = var.deletion_protection
   labels                  = local.labels
+
+  dns_endpoint_external_access = var.dns_endpoint_external_access
 }
 
 # Identidad de la aplicación: los pods la obtienen con Workload Identity (sin
