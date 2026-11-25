@@ -1,0 +1,252 @@
+# Imágenes del simulacro: copia a Artifact Registry las imágenes públicas que usa
+# el simulacro de DR con carga (app/drill/images.env) y las firma para Binary
+# Authorization, para que prod y el clúster de DR (política ENFORCE) las admitan
+# sin abrir la política (runbook simulacro-dr-con-carga.md, "Bloqueo 1").
+#
+#   por cada imagen: copiar por digest -> comprobar que el digest no cambió
+#     -> firmar índice y linux/amd64 -> comprobar las firmas
+#
+# La copia es byte a byte (oras cp copia el índice con todas sus plataformas),
+# así que el digest de la copia es el mismo que el de origen y
+# scripts/simulacro-render.sh puede armar la referencia sin guardar nada nuevo.
+#
+# Usa la cuenta bnt-common-build (sin llaves, por Workload Identity), que GCP
+# solo acepta desde main y si lo disparó alguien de apply_actors. Solo se lanza a
+# mano. Mismo patrón de firma que el workflow Build (ADR 0012).
+name: Imágenes del simulacro
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: imagenes-simulacro
+  cancel-in-progress: false
+
+jobs:
+  copiar-y-firmar:
+    name: copiar y firmar ${{ matrix.imagen }}
+    if: vars.PIPELINE_ENABLED == 'true' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      id-token: write # Workload Identity
+    strategy:
+      fail-fast: false
+      matrix:
+        # Prefijo de las líneas *_SOURCE y *_NAME de app/drill/images.env.
+        imagen: [PROXY, WRITER, TRAFFIC]
+    env:
+      REPOSITORY: ${{ vars.IMAGE_REPOSITORY }}        # salida image_repository_url de 2-security
+      ATTESTOR: ${{ vars.BINAUTHZ_ATTESTOR }}         # salida binauthz_attestor_id
+      KEY_VERSION: ${{ vars.BINAUTHZ_KEY_VERSION }}   # salida binauthz_signing_key_version
+      IMAGES_ENV: app/drill/images.env
+      PLATAFORMA: linux/amd64 # la de los nodos de GKE Autopilot
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Comprobar variables
+        run: |
+          for v in REPOSITORY ATTESTOR KEY_VERSION; do
+            if [ -z "${!v}" ]; then echo "::error::Falta la variable de GitHub para $v"; exit 1; fi
+          done
+
+      - name: Leer la imagen de images.env
+        id: imagen
+        env:
+          CLAVE: ${{ matrix.imagen }}
+        run: |
+          source_ref=$(grep -E "^${CLAVE}_SOURCE=" "$IMAGES_ENV" | cut -d= -f2-)
+          name=$(grep -E "^${CLAVE}_NAME=" "$IMAGES_ENV" | cut -d= -f2-)
+          if ! [[ "$source_ref" =~ ^[a-z0-9][a-z0-9./_-]*@sha256:[0-9a-f]{64}$ ]]; then
+            echo "::error::${CLAVE}_SOURCE debe ser <ruta>@sha256:<digest>"; exit 1
+          fi
+          if ! [[ "$name" =~ ^[a-z0-9][a-z0-9/_-]*$ ]]; then
+            echo "::error::${CLAVE}_NAME no es un nombre de imagen válido"; exit 1
+          fi
+          digest="${source_ref##*@}"
+          # docker.io es un alias: se usa el host real del API de Docker Hub para
+          # no depender de que oras lo traduzca.
+          origen="$source_ref"
+          case "$origen" in
+            docker.io/*) origen="registry-1.docker.io/${origen#docker.io/}" ;;
+          esac
+          {
+            echo "origen=$origen"
+            echo "name=$name"
+            echo "digest=$digest"
+            echo "destino=$REPOSITORY/$name@$digest"
+          } >> "$GITHUB_OUTPUT"
+          echo "$name: $digest"
+
+      - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          service_account: ${{ vars.GCP_BUILD_SA }}
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+
+      # Misma versión de oras que el workflow Build.
+      - uses: oras-project/setup-oras@ac735097e22fe643015b0d19645f7c9a69942128 # v2.0.4
+        with:
+          version: 1.4.0
+
+      - name: Iniciar sesión en Artifact Registry
+        run: |
+          # El token va primero a una variable, no por tubería desde gcloud: así
+          # un error de gcloud corta el paso en vez de entregar una contraseña vacía.
+          token=$(gcloud auth print-access-token)
+          echo "::add-mask::$token"
+          printf '%s' "$token" | oras login -u oauth2accesstoken --password-stdin "${REPOSITORY%%/*}"
+
+      # Las etiquetas del repositorio son inmutables: cada corrida usa una nueva.
+      # Si la copia ya existe (otra corrida), no se vuelve a copiar, pero se
+      # firma y comprueba igual. Solo "no existe" se trata como tal; cualquier
+      # otro error de oras (permisos, red) corta el paso con su propio mensaje.
+      - name: Copiar por digest
+        env:
+          ORIGEN: ${{ steps.imagen.outputs.origen }}
+          DESTINO: ${{ steps.imagen.outputs.destino }}
+          NAME: ${{ steps.imagen.outputs.name }}
+          DIGEST: ${{ steps.imagen.outputs.digest }}
+        run: |
+          set +e
+          oras resolve "$DESTINO" > /dev/null 2> "$RUNNER_TEMP/existe.err"
+          rc=$?
+          set -e
+          if [ "$rc" -eq 0 ]; then
+            echo "La copia de $NAME ya existe con $DIGEST: no se copia otra vez"
+            exit 0
+          fi
+          if ! grep -qiE 'not found|manifest unknown|name unknown' "$RUNNER_TEMP/existe.err"; then
+            cat "$RUNNER_TEMP/existe.err" >&2
+            echo "::error::oras resolve falló con código $rc"
+            exit "$rc"
+          fi
+          tag="simulacro-${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}"
+          # Sin tubería: un error de oras cp corta el paso de inmediato.
+          oras cp "$ORIGEN" "$REPOSITORY/$NAME:$tag"
+          echo "Copiada $NAME:$tag"
+
+      # El digest debe ser el mismo de origen: si no, la copia no es la imagen
+      # que se revisó y lo que se firme no es lo que dice images.env. La copia
+      # recién subida puede tardar unos segundos en verse: se reintenta.
+      - name: Comprobar el digest de la copia
+        env:
+          DESTINO: ${{ steps.imagen.outputs.destino }}
+          DIGEST: ${{ steps.imagen.outputs.digest }}
+          INTENTOS: "6"
+          ESPERA_SEGUNDOS: "5"
+        run: |
+          copia=""
+          for intento in $(seq 1 "$INTENTOS"); do
+            set +e
+            copia=$(oras resolve "$DESTINO" 2> "$RUNNER_TEMP/resolve.err")
+            rc=$?
+            set -e
+            if [ "$rc" -eq 0 ]; then break; fi
+            copia=""
+            if ! grep -qiE 'not found|manifest unknown|name unknown' "$RUNNER_TEMP/resolve.err"; then
+              cat "$RUNNER_TEMP/resolve.err" >&2
+              echo "::error::oras resolve falló con código $rc"
+              exit "$rc"
+            fi
+            if [ "$intento" -lt "$INTENTOS" ]; then
+              echo "Intento $intento de $INTENTOS: la copia aún no aparece; se espera $ESPERA_SEGUNDOS s"
+              sleep "$ESPERA_SEGUNDOS"
+            fi
+          done
+          if [ "$copia" != "$DIGEST" ]; then
+            echo "::error::El digest de la copia (${copia:-ninguno}) no es el de origen ($DIGEST)"
+            exit 1
+          fi
+          echo "Digest de la copia igual al de origen: $copia"
+
+      # Se firman el índice (lo que se pide en el manifiesto de Kubernetes) y la
+      # imagen de la plataforma de los nodos, como en el workflow Build. Se
+      # excluyen los manifiestos de procedencia (attestation-manifest).
+      - name: Listar los digests a firmar
+        env:
+          DESTINO: ${{ steps.imagen.outputs.destino }}
+        run: |
+          oras manifest fetch "$DESTINO" > "$RUNNER_TEMP/manifiesto.json"
+          os="${PLATAFORMA%/*}"; arch="${PLATAFORMA#*/}"
+          echo "$DESTINO" > "$RUNNER_TEMP/a-firmar.txt"
+          jq -r --arg repo "${DESTINO%@*}" --arg os "$os" --arg arch "$arch" '
+            (.manifests // [])[]
+            | select((.annotations // {})["vnd.docker.reference.type"] != "attestation-manifest")
+            | select(.platform.os == $os and .platform.architecture == $arch)
+            | $repo + "@" + .digest
+          ' "$RUNNER_TEMP/manifiesto.json" >> "$RUNNER_TEMP/a-firmar.txt"
+          n=$(grep -c . "$RUNNER_TEMP/a-firmar.txt")
+          if [ "$n" -ne 2 ]; then
+            echo "::error::Se esperaban el índice y una imagen $PLATAFORMA; hay $n referencias"
+            exit 1
+          fi
+          if grep -v -E '@sha256:[0-9a-f]{64}$' "$RUNNER_TEMP/a-firmar.txt"; then
+            echo "::error::Hay una referencia que no es un digest"; exit 1
+          fi
+          echo "Digests a firmar:"
+          sed 's/.*@/  /' "$RUNNER_TEMP/a-firmar.txt"
+
+      # Se firma el digest de la copia, no el de origen: la firma va ligada a
+      # la ruta completa de la imagen.
+      - name: Firmar
+        run: |
+          project="${ATTESTOR#projects/}"; project="${project%%/*}"
+          while read -r imagen; do
+            # sign-and-create solo existe en la pista beta de gcloud.
+            gcloud beta container binauthz attestations sign-and-create \
+              --project="$project" \
+              --artifact-url="$imagen" \
+              --attestor="$ATTESTOR" \
+              --keyversion="$KEY_VERSION"
+          done < "$RUNNER_TEMP/a-firmar.txt"
+
+      # Igual que en el workflow Build: la firma tarda unos segundos en verse.
+      - name: Comprobar las firmas
+        env:
+          INTENTOS: "6"
+          ESPERA_SEGUNDOS: "5"
+        run: |
+          project="${ATTESTOR#projects/}"; project="${project%%/*}"
+          while read -r imagen; do
+            n=0
+            for intento in $(seq 1 "$INTENTOS"); do
+              # gcloud va como comando suelto, sin if, || ni tubería: así bash -e
+              # corta el paso al primer error, sin reintentar.
+              gcloud container binauthz attestations list \
+                --project="$project" \
+                --artifact-url="$imagen" \
+                --attestor="$ATTESTOR" \
+                --format='value(name)' > "$RUNNER_TEMP/firmas.txt"
+              n=$(grep -c . "$RUNNER_TEMP/firmas.txt" || true)
+              if [ "$n" -ge 1 ]; then break; fi
+              if [ "$intento" -lt "$INTENTOS" ]; then
+                echo "Intento $intento de $INTENTOS: la firma de ${imagen##*@} aún no aparece; se espera $ESPERA_SEGUNDOS s"
+                sleep "$ESPERA_SEGUNDOS"
+              fi
+            done
+            if [ "$n" -lt 1 ]; then echo "::error::${imagen##*@} no tiene firma"; exit 1; fi
+            echo "${imagen##*@}: $n firma(s)"
+          done < "$RUNNER_TEMP/a-firmar.txt"
+
+      # Sin la ruta del repositorio: lleva el ID del proyecto.
+      - name: Resumen
+        env:
+          NAME: ${{ steps.imagen.outputs.name }}
+          DIGEST: ${{ steps.imagen.outputs.digest }}
+        run: |
+          plataforma=$(sed -n '2p' "$RUNNER_TEMP/a-firmar.txt")
+          {
+            echo "### $NAME copiada y firmada"
+            echo
+            echo "| Dato | Valor |"
+            echo "|---|---|"
+            echo "| Imagen | \`<repositorio>/$NAME\` |"
+            echo "| Digest del índice (igual al de origen; el que usa images.env) | \`$DIGEST\` |"
+            echo "| Digest $PLATAFORMA | \`${plataforma##*@}\` |"
+            echo "| Attestor | \`${ATTESTOR##*/}\` |"
+            echo "| Digests firmados | $(grep -c . "$RUNNER_TEMP/a-firmar.txt") |"
+          } >> "$GITHUB_STEP_SUMMARY"
