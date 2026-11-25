@@ -273,9 +273,9 @@ jobs:
     needs: prod-plan
     if: ${{ !failure() && !cancelled() && needs.prod-plan.outputs.changes == 'true' }}
     runs-on: ubuntu-latest
-    # Mientras espera consume minutos de Actions; si nadie aprueba en 60 minutos
-    # el despliegue a prod se cancela.
-    timeout-minutes: 60
+    # Mientras espera consume minutos de Actions; si nadie aprueba en 6 horas
+    # (el máximo de un job en los runners de GitHub) el despliegue a prod se cancela.
+    timeout-minutes: 360
     permissions:
       issues: write
     steps:
@@ -364,7 +364,8 @@ jobs:
     needs: workloads-prod-plan
     if: ${{ !failure() && !cancelled() && needs.workloads-prod-plan.outputs.changes == 'true' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    # Mismo límite que prod-approval: 6 horas.
+    timeout-minutes: 360
     permissions:
       issues: write
     steps:
