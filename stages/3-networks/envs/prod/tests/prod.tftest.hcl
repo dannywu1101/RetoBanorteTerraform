@@ -145,3 +145,47 @@ run "shared_vpc_en_landing_zone" {
     error_message = "Con dominio on-prem debe crearse la zona de peering hacia el hub."
   }
 }
+
+# La región de DR (us-east4) debe poder alojar un clúster de GKE: mismos
+# nombres de rangos que us-central1, dentro del /16 de prod y sin pisar nada.
+run "rangos_de_gke_en_la_region_de_dr" {
+  command = plan
+
+  assert {
+    condition     = toset(module.spoke.subnets["use4"].secondary_range_names) == toset(["gke-pods", "gke-services"])
+    error_message = "La subred de DR (us-east4) debe reservar los rangos gke-pods y gke-services."
+  }
+
+  assert {
+    condition     = var.subnets["use4"].secondary_ranges == tomap({ "gke-pods" = "10.30.160.0/19", "gke-services" = "10.30.144.0/20" })
+    error_message = "Los rangos de GKE de us-east4 no coinciden con el plan de IPs."
+  }
+
+  # Dentro del /16 de prod: el firewall y el anuncio BGP cubren un solo prefijo.
+  assert {
+    condition = alltrue([
+      for c in values(var.subnets["use4"].secondary_ranges) :
+      cidrhost("${cidrhost(c, 0)}/16", 0) == "10.30.0.0" && tonumber(split("/", c)[1]) >= 16
+    ])
+    error_message = "Los rangos de GKE de us-east4 deben caer dentro de 10.30.0.0/16."
+  }
+
+  # Sin solaparse con nada de us-central1 (subred, pods, services), ni entero
+  # ni en parte: cada bloque se pasa a [primera IP, última IP] como enteros y se
+  # comparan intervalos, igual que modules/network-spoke/cidr.tf.
+  assert {
+    condition = alltrue([
+      for p in setproduct(values(var.subnets["use4"].secondary_ranges), concat([var.subnets["usc1"].cidr], values(var.subnets["usc1"].secondary_ranges))) :
+      !(
+        sum([for i, o in split(".", cidrhost(p[0], 0)) : tonumber(o) * pow(256, 3 - i)]) <= sum([for i, o in split(".", cidrhost(p[1], -1)) : tonumber(o) * pow(256, 3 - i)]) &&
+        sum([for i, o in split(".", cidrhost(p[1], 0)) : tonumber(o) * pow(256, 3 - i)]) <= sum([for i, o in split(".", cidrhost(p[0], -1)) : tonumber(o) * pow(256, 3 - i)])
+      )
+    ])
+    error_message = "Los rangos de GKE de us-east4 se solapan con los de us-central1."
+  }
+
+  assert {
+    condition     = module.spoke.proxy_only_subnets["use4"].region == "us-east4" && contains(keys(module.spoke.nat_names), "us-east4")
+    error_message = "us-east4 debe tener su subred proxy-only y su Cloud NAT (salida de los nodos sin IP pública)."
+  }
+}
