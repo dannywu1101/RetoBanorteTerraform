@@ -28,6 +28,15 @@ variable "deletion_protection" {
   default     = true
 }
 
+# Clúster de DR en us-east4 (dr.tf). Apagado: cuesta mientras existe y en el
+# sandbox no cabe en la cuota junto con dev y el clúster principal. Se enciende
+# para el simulacro de DR y se apaga al terminar.
+variable "dr_cluster_enabled" {
+  description = "Crea el clúster GKE de DR de prod en us-east4 (bnt-prod-app-gke-dr). false = no existe."
+  type        = bool
+  default     = false
+}
+
 variable "app" {
   description = "Etiqueta app."
   type        = string
