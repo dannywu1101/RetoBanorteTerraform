@@ -43,6 +43,7 @@ No modules.
 | <a name="input_kms_key"></a> [kms\_key](#input\_kms\_key) | Llave KMS de la instancia principal (salida kms\_keys["<env>-usc1"]["sql"] de 2-security). | `string` | n/a | yes |
 | <a name="input_labels"></a> [labels](#input\_labels) | Etiquetas obligatorias de Banorte. | `map(string)` | n/a | yes |
 | <a name="input_name_suffix"></a> [name\_suffix](#input\_name\_suffix) | Sufijo opcional del nombre de la instancia (bnt-<env>-app-sql-<sufijo>). Vacío = nombre de la convención. | `string` | `""` | no |
+| <a name="input_native_backups_enabled"></a> [native\_backups\_enabled](#input\_native\_backups\_enabled) | true = respaldos nativos de Cloud SQL y PITR en la instancia principal. false = los hace Backup and DR (módulo backup-dr); apaga backup\_configuration.enabled y point\_in\_time\_recovery\_enabled. | `bool` | `true` | no |
 | <a name="input_network_id"></a> [network\_id](#input\_network\_id) | ID de la VPC del entorno (salida network\_id de 3-networks). La instancia solo tendrá IP privada en esta red. | `string` | n/a | yes |
 | <a name="input_pitr_log_retention_days"></a> [pitr\_log\_retention\_days](#input\_pitr\_log\_retention\_days) | Días de logs de transacciones para recuperar a cualquier minuto (PITR). Es lo que permite un RPO de minutos. | `number` | `7` | no |
 | <a name="input_project_id"></a> [project\_id](#input\_project\_id) | Proyecto de la instancia (en sandbox, el mismo de la red). | `string` | n/a | yes |
@@ -57,5 +58,6 @@ No modules.
 | <a name="output_connection_name"></a> [connection\_name](#output\_connection\_name) | Nombre de conexión (<proyecto>:<región>:<instancia>) que usa el Cloud SQL Auth Proxy. |
 | <a name="output_dr_replica_name"></a> [dr\_replica\_name](#output\_dr\_replica\_name) | Nombre de la réplica de DR, o null si no hay. |
 | <a name="output_instance_name"></a> [instance\_name](#output\_instance\_name) | Nombre de la instancia principal. |
+| <a name="output_native_backups_enabled"></a> [native\_backups\_enabled](#output\_native\_backups\_enabled) | true si la instancia principal usa respaldos nativos; false si los hace Backup and DR. Se lee del recurso, no de la variable. |
 | <a name="output_private_ip"></a> [private\_ip](#output\_private\_ip) | IP privada de la instancia principal. |
 <!-- END_TF_DOCS -->

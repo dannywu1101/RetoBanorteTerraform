@@ -28,6 +28,9 @@ env:
   # clústeres de prod para un simulacro (ADR 0013, sección Prod). Sin definir =
   # false: un bool vacío haría fallar el plan.
   TF_VAR_dns_endpoint_external_access: ${{ vars.PROD_DNS_ENDPOINT || 'false' }}
+  # Solo la usa 5-workloads/prod. true respalda Cloud SQL de prod con Backup and
+  # DR y apaga sus respaldos nativos (ADR 0023, backup.tf). Sin definir = false.
+  TF_VAR_backup_dr_enabled: ${{ vars.PROD_BACKUP_DR || 'false' }}
 
 jobs:
   drift:
