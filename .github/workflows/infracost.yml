@@ -1,0 +1,102 @@
+# Costo estimado de cada pull request hacia main (CLAUDE.md §3.6: "plan con
+# costo"). Infracost lee el código de Terraform de las raíces de TF_ROOTS en
+# main (base) y en el PR (head) y comenta en el PR la diferencia de costo
+# mensual. No usa credenciales de GCP ni el plan: no toca la nube.
+#
+# Necesita el secreto INFRACOST_API_KEY con un token "CLI v2" de Infracost
+# (no la llave vieja "ico-..."). Sin el secreto, el job se salta con un aviso y
+# termina en verde. Cómo crearlo: ADR 0007, deuda 7.
+#
+# Documentación: https://github.com/infracost/actions (acción diff v5) y
+# https://github.com/infracost/ci#getting-started (token CLI v2).
+#
+# Va aparte de ci.yml a propósito: no depende de PIPELINE_ENABLED ni de GCP.
+name: Infracost
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: infracost-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  costo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      pull-requests: write # comentar el costo
+    env:
+      # `secrets` no se puede usar en `if:`; se convierte aquí en "true"/"false".
+      # Un PR desde un fork tampoco recibe el secreto y cae en el aviso.
+      HAS_KEY: ${{ secrets.INFRACOST_API_KEY != '' }}
+    steps:
+      - name: Aviso sin INFRACOST_API_KEY
+        if: env.HAS_KEY != 'true'
+        run: |
+          echo "::warning title=Infracost saltado::Falta el secreto INFRACOST_API_KEY. Crear un token CLI v2 en dashboard.infracost.io > Organization settings > CLI tokens > Create CLI v2 tokens y guardarlo como secreto del repositorio INFRACOST_API_KEY (ADR 0007, deuda 7)."
+
+      # Traduce TF_ROOTS a carpetas con la misma tabla que
+      # .github/actions/terraform-init. Solo esas carpetas (y modules/) se
+      # descargan, así Infracost ve exactamente las raíces del pipeline, igual
+      # en base que en head.
+      - name: Carpetas de TF_ROOTS
+        id: carpetas
+        if: env.HAS_KEY == 'true'
+        env:
+          TF_ROOTS: ${{ vars.TF_ROOTS || '["shared","dev"]' }}
+        run: |
+          set -euo pipefail
+          dirs="modules"
+          for root in $(jq -r '.[]' <<<"$TF_ROOTS"); do
+            case "$root" in
+              security)      dir=stages/2-security ;;
+              observability) dir=stages/6-observability ;;
+              workloads-*)   dir="stages/5-workloads/envs/${root#workloads-}" ;;
+              shared|dev|qa|prod) dir="stages/3-networks/envs/$root" ;;
+              *) echo "Raíz desconocida: $root" >&2; exit 1 ;;
+            esac
+            dirs+=$'\n'"$dir"
+          done
+          echo "$dirs"
+          {
+            echo "dirs<<FIN_DIRS"
+            echo "$dirs"
+            echo "FIN_DIRS"
+          } >> "$GITHUB_OUTPUT"
+
+      # persist-credentials: false para que el token de GitHub no quede en
+      # .git/config dentro de las carpetas que lee el escáner.
+      - name: Checkout de main (base)
+        if: env.HAS_KEY == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: base
+          persist-credentials: false
+          sparse-checkout: ${{ steps.carpetas.outputs.dirs }}
+
+      - name: Checkout del PR (head)
+        if: env.HAS_KEY == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          path: head
+          persist-credentials: false
+          sparse-checkout: ${{ steps.carpetas.outputs.dirs }}
+
+      # Corre la imagen ghcr.io/infracost/ci fijada por digest (v2.1.6); la
+      # etiqueta "2" cambia sola. Publica o actualiza un solo comentario.
+      - name: Diferencia de costo
+        if: env.HAS_KEY == 'true'
+        uses: infracost/actions/diff@a5783eb98adc93aa7a0049fce0abb06fdd30770a # v5.0.1
+        with:
+          api-key: ${{ secrets.INFRACOST_API_KEY }}
+          version: sha256:0ff0e5ce3e1785f237d53d8eafb040bab89936672763670c23d412b7ea0a6750 # infracost/ci v2.1.6
+          base-path: base
+          head-path: head
