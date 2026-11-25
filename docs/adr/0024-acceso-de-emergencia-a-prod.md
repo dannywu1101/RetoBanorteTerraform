@@ -42,8 +42,8 @@ Lo que dice la documentación oficial de Google Cloud y condiciona el diseño
    **inferencia** de esa frase: la página no dice literalmente "requiere
    organización". PAM tampoco admite `owner`, `editor` ni `viewer` [2].
 4. Los logs de auditoría de actividad de administración se escriben siempre y
-   no se pueden desactivar [4]. Ahí quedan los cambios de IAM y de
-   configuración del clúster.
+   no se pueden desactivar [4]. Se espera que ahí queden los cambios de IAM
+   y de configuración del clúster; la página no los enumera uno por uno.
 
 ## Cuándo es una emergencia
 
@@ -82,8 +82,8 @@ La autorización se da **por escrito en el issue de GitHub** (comentario
 | # | Opción | A favor | En contra |
 |---|---|---|---|
 | A | **La persona con `owner` entra directo** con su cuenta | Existe hoy, no requiere preparar nada, sirve aunque GitHub esté caído | Máximo privilegio. No se puede acotar ni caducar con condiciones [1]. Depende de una sola persona. El control es solo de proceso (issue, logs, revisión) |
-| B | **Rol predefinido temporal con condición de tiempo** (`request.time < timestamp(...)`) para la persona que atiende, que no es la de `owner`. Lo otorga la persona con `owner` con `gcloud` | Mínimo privilegio (solo los roles que hacen falta), caduca solo [1], queda en los logs de actividad de administración [4] | Se crea fuera de Terraform (deuda de §6.6, como el ADR 0016). `google_project_iam_member` no es autoritativo: el binding extra **no aparece** en `terraform plan`. Al caducar el binding sigue en la política (no se borra solo, ver runbook). No sirve para la persona con `owner` [1] |
-| C | **Solo por el pipeline**: el arreglo va en un PR, y para entrar se enciende `PROD_DNS_ENDPOINT` y se corre el Apply | Todo queda en Git y en el workflow; no hay drift | Necesita que el PR #107 (y el #99) estén fusionados. Pasa por las aprobaciones de prod (hasta 6 h de espera). No sirve si lo que falla es GitHub o el pipeline |
+| B | **Rol predefinido temporal con condición de tiempo** (`request.time < timestamp(...)`) para la persona que atiende, que no es la de `owner`. Lo otorga la persona con `owner` con `gcloud` | Mínimo privilegio (solo los roles que hacen falta), caduca solo [1], queda en los logs de actividad de administración [4] | Se crea fuera de Terraform (deuda de §6.6, como el ADR 0016). `google_project_iam_member` no es autoritativo: el binding extra **no aparece** en `terraform plan`. La documentación consultada no dice que el binding se borre solo al caducar: se quita explícitamente (runbook, paso 5). No sirve para la persona con `owner` [1] |
+| C | **Solo por el pipeline**: el arreglo va en un PR, y para entrar se enciende `PROD_DNS_ENDPOINT` y se corre el Apply | Todo queda en Git y en el workflow; no hay drift | Necesita que el PR #107 (y el #99) estén fusionados y que `TF_ROOTS` incluya `prod` y `workloads-prod` (normalmente no los incluye: sin eso el Apply no toca prod). Pasa por las aprobaciones de prod (hasta 6 h de espera). No sirve si lo que falla es GitHub o el pipeline |
 | D | **PAM** con entitlements de duración limitada y aprobadores | Es la herramienta pensada para esto: pide justificación, aprueba otra persona y revoca sola [2] | Usa solo el agente de servicio de la organización [3]: **no aplica en el sandbox**. Queda para cuando haya organización |
 | E | **Cuenta de servicio de emergencia** que una persona suplanta (impersonación) | No depende de una persona concreta | Sin grupos, quién puede suplantarla es otra lista de personas con un rol sin condición: no mejora a B. Una cuenta más que vigilar |
 
@@ -127,9 +127,9 @@ explícito y reconciliación con Terraform (runbook, pasos 5 y 6).
 | Hoy (sandbox) | Con organización |
 |---|---|
 | Persona con `owner` | Nadie con `owner` permanente. `owner` o `roles/resourcemanager.projectIamAdmin` solo en cuentas de emergencia |
-| Rol temporal con `gcloud` y condición de tiempo | PAM: un entitlement por papel (por ejemplo, lectura de GKE y Cloud SQL en prod), con justificación obligatoria, aprobación de otra persona y duración máxima [2]. Los entitlements se crean con Terraform en `1-org` o `4-projects` |
+| Rol temporal con `gcloud` y condición de tiempo | PAM: un entitlement por papel (por ejemplo, lectura de GKE y Cloud SQL en prod), con justificación obligatoria, aprobación de otra persona y duración máxima [2]. Crearlos con Terraform en `1-org` o `4-projects` (**sin verificar** que el proveedor tenga un recurso para PAM) |
 | Decide quien esté disponible | Grupo dedicado (por ejemplo `gcp-breakglass`, sin miembros permanentes, o solo con las cuentas de emergencia) y aprobadores en `gcp-seguridad-admins` |
-| Sin cuentas de emergencia | Dos cuentas de emergencia en Cloud Identity, con llave de seguridad física, guardadas fuera de línea y con alerta en cada inicio de sesión |
+| Sin cuentas de emergencia | Propuesta del equipo, **sin fuente oficial consultada**: cuentas de emergencia en Cloud Identity, con su uso vigilado |
 | Logs en el proyecto | Sink de organización a un proyecto de logs (`1-org`, ADR 0021) y alerta sobre cambios de IAM en prod |
 
 Lo de esta tabla **no está diseñado en código**: `1-org` y `4-projects` no

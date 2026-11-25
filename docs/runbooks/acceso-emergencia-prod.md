@@ -13,7 +13,10 @@ con otra autorización en el mismo issue.
 
 > En los comandos, `PROYECTO` es el ID del proyecto, `USUARIO@DOMINIO` la
 > cuenta de la persona que atiende y `FIN` la hora de caducidad en UTC
-> (formato `2026-11-25T18:00:00Z`). No pegues el ID del proyecto ni correos en
+> (formato `2026-11-25T18:00:00Z`), `BUCKET` el bucket de estado (salida
+> `state_bucket` de 0-bootstrap), `INSTANCIA` el nombre de Cloud SQL de prod
+> (lleva sufijo si se usó `PROD_SQL_NAME_SUFFIX`) y `NUMERO` el número del
+> issue. No pegues el ID del proyecto ni correos en
 > el issue: el repo los trata como datos privados. Se corre desde
 > `gcp-datacenter/`.
 
@@ -63,9 +66,20 @@ código, o el pipeline no funciona), sigue con el paso 3.
 
 Con el PR #107 fusionado y el pipeline disponible:
 
-1. En el repo, variable `PROD_DNS_ENDPOINT = true`.
-2. Lanza el workflow Apply en `main`. La etapa de cómputo de prod pedirá su
-   aprobación (dos personas, distintas de quien lanza; ADR 0007).
+1. Confirma que la variable de repo `TF_ROOTS` incluye `"prod"` y
+   `"workloads-prod"`. **Normalmente no los incluye** (hoy:
+   `security`, `observability`, `shared`, `dev`, `workloads-dev`), y entonces el
+   Apply termina en verde **sin tocar prod** (`apply.yml`: cada job de prod
+   comprueba `TF_ROOTS`). Si faltan, agrégalos y anota en el issue el valor
+   anterior para restaurarlo en el paso 5.
+2. Confirma que `PROD_SQL_NAME_SUFFIX` tiene el sufijo con que se creó el
+   Cloud SQL de prod que está arriba. Un sufijo equivocado da un plan que
+   **cambia el nombre de Cloud SQL de prod** (lo recrea): si el plan muestra
+   eso, no apruebes.
+3. En el repo, variable `PROD_DNS_ENDPOINT = true`.
+4. Lanza el workflow Apply en `main`. La etapa de cómputo de prod pedirá su
+   aprobación (dos personas, distintas de quien lanza; ADR 0007). Antes de
+   aprobar, revisa que el plan solo cambie `allow_external_traffic`.
 
 Con el PR #107 fusionado pero **sin pipeline** (GitHub caído o el workflow
 roto): **camino A, solo la persona con `owner`**, excepción a "nada se aplica a
@@ -76,11 +90,21 @@ terraform -chdir=stages/5-workloads/envs/prod init -backend-config="bucket=BUCKE
 ```
 
 ```bash
-terraform -chdir=stages/5-workloads/envs/prod plan -out=breakglass.tfplan -var="dns_endpoint_external_access=true" <resto de variables del entorno>
+terraform -chdir=stages/5-workloads/envs/prod plan -out=breakglass.tfplan -var="dns_endpoint_external_access=true"
 ```
 
+Antes, exporta las mismas variables que el bloque `env:` de
+`.github/workflows/apply.yml` (solo los nombres aquí; los valores son los de
+las variables del repo): `TF_VAR_project_id`, `TF_VAR_hub_project_id`,
+`TF_VAR_cost_center`, `TF_VAR_state_bucket`, `TF_VAR_notification_email` y
+`TF_VAR_sql_name_suffix`. Si falta `TF_VAR_sql_name_suffix` o no es el de la
+instancia que está arriba, el plan cambia el nombre de Cloud SQL de prod: no
+lo apliques.
+
 Revisa que el plan **solo** cambie `allow_external_traffic` en el clúster (o
-los clústeres) y aplica ese plan. **Sin el PR #107** la variable no existe en
+los clústeres) y aplica ese plan. La misma revisión vale si se aplica en local
+la rama del PR #107: va apilada sobre el #99 y trae más cambios (el clúster de
+DR), que no deben entrar en una emergencia. **Sin el PR #107** la variable no existe en
 la raíz de prod: no hay camino de red sin cambiar código, y el cambio mínimo es
 el del PR #107 (con pipeline, por PR; sin pipeline, la persona con `owner`
 aplica esa rama en local y lo anota en el issue). Borra `breakglass.tfplan` al terminar: un plan
@@ -115,8 +139,8 @@ Reglas:
 - Una asignación con condición no le quita nada a quien ya tiene un rol sin
   condición. Si quien atiende es la persona con `owner`, este paso no aplica
   (camino A).
-- Al caducar, el rol deja de valer, pero **la asignación sigue en la política**
-  hasta que se quite (paso 5).
+- Al caducar, la condición ya no se cumple. La documentación consultada no
+  dice que la asignación se borre sola: se quita explícitamente (paso 5).
 
 ### 3.3 Conectarse al clúster
 
@@ -175,8 +199,10 @@ gcloud sql users delete USUARIO@DOMINIO --instance=INSTANCIA --project=PROYECTO
 
 3. Borra el pod temporal del proxy, si se creó.
 4. Cierra el endpoint: borra `PROD_DNS_ENDPOINT` (o ponla en `false`) y corre
-   el workflow Apply. Si se abrió con apply local, se cierra igual por el
-   pipeline, para que la última versión del estado la escriba el pipeline.
+   el workflow Apply con `"prod"` y `"workloads-prod"` todavía en `TF_ROOTS`.
+   Si se abrió con apply local, se cierra igual por el pipeline, para que la
+   última versión del estado la escriba el pipeline. Después restaura
+   `TF_ROOTS` al valor anotado en el issue.
 5. Si se usó la opción A, borra `~/.kube/config` del contexto de prod en la
    máquina de quien entró.
 
@@ -186,8 +212,11 @@ gcloud sql users delete USUARIO@DOMINIO --instance=INSTANCIA --project=PROYECTO
 `google_sql_user` no son autoritativos, así que una asignación o un usuario de
 más no aparecen en el plan.
 
-1. `terraform plan` en `3-networks/prod` y `5-workloads/prod` (por el workflow
-   CI o Drift): debe decir "No changes". Si no, o se revierte el cambio por un
+1. `terraform plan` en `3-networks/prod` y `5-workloads/prod`: debe decir
+   "No changes". Los workflows CI y Drift también filtran por `TF_ROOTS`
+   (`ci.yml`, `drift.yml`): si ya restauraste `TF_ROOTS`, no planean prod.
+   Corre el Drift a mano **antes** de restaurarlo, o corre el plan en local
+   (solo lectura, con `-lock=false` y las variables del paso 3.1). Si no, o se revierte el cambio por un
    PR, o un PR lo refleja en el código.
 2. Si en el incidente se hizo un cambio que se queda, **un PR lo lleva al
    código** antes de cerrar el issue.
