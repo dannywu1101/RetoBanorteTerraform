@@ -19,6 +19,7 @@ manuales. Entrega final: **3 de diciembre de 2026**.
 - [En curso y lo que sigue](#en-curso-y-lo-que-sigue)
 - [Arquitectura en un minuto](#arquitectura-en-un-minuto)
 - [Estructura del repositorio](#estructura-del-repositorio)
+- [Cómo desplegar desde cero](#cómo-desplegar-desde-cero)
 - [Probar sin tocar GCP](#probar-sin-tocar-gcp)
 - [Probar contra el sandbox](#probar-contra-el-sandbox)
 - [Pipeline de CI/CD](#pipeline-de-cicd)
@@ -45,11 +46,11 @@ Estado por etapa. "Aplicado" significa desplegado en el sandbox.
 | Etapa | Qué crea | Estado |
 |---|---|---|
 | `0-bootstrap` | Bucket de estado con CMEK, cuentas del pipeline sin llaves, Workload Identity Federation | **Aplicado.** Permanente, se aplica en local ([ADR 0006](docs/adr/0006-bootstrap-permanente-y-wif.md)) |
-| `1-org` | Carpetas, grupos, políticas de organización | **No existe.** Necesita una organización de GCP |
+| `1-org` | Carpetas, grupos, políticas de organización | **Solo código** con pruebas simuladas, sin desplegar: necesita una organización de GCP ([ADR 0021](docs/adr/0021-org-y-proyectos-sin-desplegar.md)) |
 | `2-security` | Llaves KMS por entorno, secreto de la VPN, Binary Authorization, repositorios de imágenes | **Aplicado** por el pipeline ([ADR 0008](docs/adr/0008-llaves-y-secretos.md)) |
 | `3-networks` | Hub, spokes, firewall, DNS, HA VPN, Cloud Armor | `shared` y `dev` **aplicados**. `qa` y `prod` con código y pruebas; se levantan para medir y se destruyen |
-| `4-projects` | Un proyecto por entorno | **No existe.** Necesita una organización de GCP |
-| `5-workloads` | GKE Autopilot, Cloud SQL, bucket de datos | `dev` **aplicado**. `prod` con código y pruebas; se levanta para simulacros. No existe `qa` |
+| `4-projects` | Un proyecto por entorno y el perímetro de VPC Service Controls | **Solo código** con pruebas simuladas, sin desplegar: necesita una organización de GCP ([ADR 0021](docs/adr/0021-org-y-proyectos-sin-desplegar.md)) |
+| `5-workloads` | GKE Autopilot, Cloud SQL, bucket de datos | `dev` **aplicado**. `prod` con código y pruebas; se levanta para simulacros. `qa` existe como código, nunca aplicado |
 | `6-observability` | Logs centrales con CMEK, 4 alertas, tablero | **Aplicado** ([ADR 0010](docs/adr/0010-observabilidad.md)) |
 | CI/CD | 5 workflows de GitHub Actions | **Encendido** para 5 raíces ([ADR 0007](docs/adr/0007-pipeline-sin-github-pro.md)) |
 
@@ -152,6 +153,284 @@ scripts/                   verificar.sh · demo-build.sh · inventario-activos.s
 
 Cada módulo trae su `README.md` (entradas y salidas), un ejemplo en `examples/`
 y pruebas en `tests/`.
+
+## Cómo desplegar desde cero
+
+Guía para levantar la plataforma en un proyecto de GCP **nuevo**, en el orden
+en que hay que hacerlo. Resumen para la entrega: [docs/ENTREGA.md](docs/ENTREGA.md).
+
+> **Nunca se ha hecho de punta a punta en un proyecto nuevo.** El sandbox se
+> armó por partes: primero con estado local y después migrado al bucket
+> ([runbook](docs/runbooks/migrar-estado.md)). Esta guía junta ese camino con
+> lo que el pipeline hace hoy. Cada tiempo dice si es **medido** (con su
+> runbook y su fecha) o **estimado**.
+
+### Tiempos: medido y estimado
+
+| Paso | Cómo | Tiempo | Tipo | Fuente |
+|---|---|---|---|---|
+| `0-bootstrap`: aplicar, mover su estado y poner las variables | Local | unos 25 min | **Estimado** (lo dice el runbook; nunca se cronometró) | [migrar-estado](docs/runbooks/migrar-estado.md) |
+| `2-security` desde cero (KMS, Binary Authorization, repositorios) | Pipeline | sin dato | **No medido**: las llaves de KMS no se pueden borrar, así que nunca se recreó | — |
+| `3-networks/shared` (hub) desde cero | Pipeline | sin dato | **No medido**: el hub nunca se destruyó | — |
+| `3-networks/dev` desde cero | Pipeline | sin dato | **No medido**. Referencia: la red de qa, mismo módulo, 1 min 36 s | [una corrida, 24 nov](docs/runbooks/medicion-una-corrida-2026-11-24.md) |
+| `6-observability` desde cero | Pipeline | sin dato | **No medido** | — |
+| `5-workloads/dev` (14 recursos: GKE, bucket, cuentas; sin Cloud SQL) | Pipeline | 4 min 34 s | **Medido** | [una corrida, 24 nov](docs/runbooks/medicion-una-corrida-2026-11-24.md) |
+| `5-workloads/dev` con el servidor LLM (18 recursos; sin Cloud SQL) | Pipeline | 8 min 1 s (corrida completa: 9 min 15 s) | **Medido** | [pipeline, 23 nov](docs/runbooks/medicion-pipeline-2026-11-23.md) |
+| Cloud SQL de dev desde cero | Pipeline | sin dato | **No medido**. Referencia: el de prod con HA, 3 min 36 s | [una corrida, 24 nov](docs/runbooks/medicion-una-corrida-2026-11-24.md) |
+| `3-networks/qa` (20 recursos) | Pipeline | 1 min 36 s | **Medido** | [una corrida, 24 nov](docs/runbooks/medicion-una-corrida-2026-11-24.md) |
+| `5-workloads/qa` | Pipeline | sin dato | **No medido**: existe como código, nunca se ha aplicado | — |
+| Red de prod (21 de 24 recursos) | Pipeline | 1 min 8 s | **Medido** (3 recursos ya existían) | [una corrida, 24 nov](docs/runbooks/medicion-una-corrida-2026-11-24.md) |
+| `5-workloads/prod` (18 recursos: GKE, Cloud SQL con HA, réplica en us-east4) | Pipeline | 11 min 28 s | **Medido** | [una corrida, 24 nov](docs/runbooks/medicion-una-corrida-2026-11-24.md) |
+| Las dos aprobaciones de prod | Personas | 50 s y 52 s | **Medido**, con 1 sola persona que además lanzó la corrida | [una corrida, 24 nov](docs/runbooks/medicion-una-corrida-2026-11-24.md) |
+| Build con el clúster sin nodo (construir, firmar, desplegar en dev, publicar paquete) | Pipeline | 4 min 0 s | **Medido** | [pipeline, 23 nov](docs/runbooks/medicion-pipeline-2026-11-23.md) |
+| Build con el pod ya corriendo | Pipeline | 51 s a 1 min 9 s (3 corridas) | **Medido** el 23 nov (corridas 45232381706, 45232559246 y 45232735394; sin runbook propio) | `scripts/demo-build.sh` |
+| GitOps en prod: del inicio a la app corriendo | Local, no pipeline | unos 10 min | **Medido**, aplicado en local | [GitOps en prod, 23 nov](docs/runbooks/prueba-gitops-prod-2026-11-23.md) |
+| **dev + qa + prod en una corrida (73 recursos)** | Pipeline | **22 min 32 s de reloj; 20 min 50 s de máquina** | **Medido**, con los límites de abajo | [una corrida, 24 nov](docs/runbooks/medicion-una-corrida-2026-11-24.md) |
+| **Todo desde cero en un proyecto nuevo** | Pipeline + local | cerca de 40 min de máquina | **Estimado** en el mismo runbook; solo un proyecto nuevo lo confirma | [una corrida, 24 nov](docs/runbooks/medicion-una-corrida-2026-11-24.md) |
+
+La medición de 73 recursos **no es un "desde cero"**. Sus cuatro límites:
+
+1. La aprobación se redujo a 1 persona que además lanzó la corrida
+   (`PROD_MIN_APPROVALS=1` y `PROD_ALLOW_SELF_APPROVAL=true`). No demuestra el
+   flujo con 2 aprobaciones de personas distintas.
+2. La red de prod partió de 21 de 24 recursos: Google no suelta la conexión de
+   Private Service Access tras borrar Cloud SQL.
+3. `0-bootstrap`, KMS, la red del hub y de dev, Cloud SQL de dev y
+   observabilidad ya existían.
+4. No se desplegó la aplicación.
+
+### 1. Requisitos
+
+**En GCP**
+
+- Un proyecto con **cuenta de facturación** ligada. En el sandbox no hay
+  organización ([ADR 0004](docs/adr/0004-modo-sandbox.md)).
+- Una persona con rol **`owner`** del proyecto, solo para el primer apply de
+  `0-bootstrap`. Después todo entra por Workload Identity Federation, sin
+  llaves. Ese `owner` personal es la excepción que reporta el inventario de
+  activos.
+- Cuotas: el sandbox tiene 12 vCPU en total y 250 GB de SSD por región. dev y
+  prod caben juntos; el clúster de DR de prod no cabe con ellos.
+- **Sin probar en un proyecto nuevo:** si el primer apply falla porque una API
+  base no está habilitada, hay que habilitarla a mano y documentarlo como
+  excepción (regla 6).
+
+**En GitHub**
+
+- Permiso para crear variables del repositorio (`gh variable set`).
+- Si el repositorio no es este, cambia en `0-bootstrap` `github_repository`,
+  `github_repository_id` y `github_repository_owner_id`. Los IDs salen de
+  `gh api repos/<dueño>/<repo> -q '.owner.id, .id'`. Revisa también
+  `apply_actors`: los usuarios de GitHub que pueden aplicar.
+
+**Herramientas**
+
+| Herramienta | Versión | Para qué |
+|---|---|---|
+| Terraform | **1.16.5** (la del CI; el código pide `>= 1.9`) | Todo |
+| Proveedor `google` | `~> 6.0`, fijado en cada `.terraform.lock.hcl` | Todo |
+| tflint | **0.66.0** (la del CI) | `scripts/verificar.sh` |
+| checkov | **3.4.3** con Python **3.12** (las del CI) | `scripts/verificar.sh` |
+| gcloud | Sin versión fijada (en la máquina del equipo, 592.0.0) | Credenciales y comprobaciones |
+| gh | Sin versión fijada (en la máquina del equipo, 2.61.0) | Variables y workflows |
+| kubectl | Sin versión fijada (en la máquina del equipo, 1.32.2) | Solo para revisar el clúster de dev |
+
+Docker, oras y Trivy solo corren dentro del workflow Build: no hacen falta en
+local.
+
+### 2. `0-bootstrap`, en local y una sola vez
+
+Crea el bucket de estado con CMEK, las cuentas del pipeline (plan, apply,
+build y deploy) sin llaves y Workload Identity Federation limitada al repo.
+**Es permanente: no se destruye** ([ADR 0006](docs/adr/0006-bootstrap-permanente-y-wif.md)).
+Las llaves de KMS no se pueden borrar y un pool de WIF borrado bloquea su
+nombre 30 días; por eso la llave y el bucket tienen `prevent_destroy`.
+
+El procedimiento completo está en el
+[runbook de migrar el estado](docs/runbooks/migrar-estado.md). En un proyecto
+nuevo solo aplican sus pasos 0, 1, 3, 8 y 9. Los pasos 2, 4, 5 y 7 movían
+estados locales que existían en el sandbox.
+
+1. Credenciales: `gcloud auth application-default login`.
+2. Copia `stages/0-bootstrap/terraform.tfvars.example` como
+   `terraform.tfvars` y llena `project_id` y `cost_center`. Ese archivo no se
+   versiona.
+3. **Antes del primer `init`, quita `stages/0-bootstrap/backend.tf`.** El del
+   repositorio apunta al bucket del sandbox; el bucket del proyecto nuevo
+   todavía no existe. El primer apply va con estado local.
+4. Aplica:
+
+```bash
+terraform -chdir=stages/0-bootstrap init
+```
+
+```bash
+terraform -chdir=stages/0-bootstrap apply
+```
+
+Si falla con "Permission denied on Cloud KMS key" al crear el bucket, es la
+propagación de IAM: espera 1 o 2 minutos y repite el mismo `apply`.
+
+5. Mueve su estado al bucket que acaba de crear: copia `backend.tf.example`
+   como `backend.tf`, pon el nombre del bucket (salida `state_bucket`) y corre
+   `terraform -chdir=stages/0-bootstrap init -migrate-state`. Ese `backend.tf`
+   sí se sube al repositorio, por pull request.
+
+**Cambios posteriores a `0-bootstrap` también van en local.** Esta raíz no
+está en `TF_ROOTS` ni en las rutas del workflow Apply. Por ejemplo, los
+permisos de Backup and DR (`stages/0-bootstrap/backup-dr.tf`) hay que
+aplicarlos en local **antes** de fusionar lo que los use.
+
+### 3. Variables del repositorio
+
+Ninguna es secreta: son nombres e IDs. Los workflows no usan secretos de
+GitHub. Aquí van los nombres; los valores salen de las salidas de Terraform.
+
+| Variable | Valor | Cuándo |
+|---|---|---|
+| `TF_STATE_BUCKET` | Salida `state_bucket` de `0-bootstrap` | Después de `0-bootstrap` |
+| `GCP_WIF_PROVIDER` | Salida `workload_identity_provider` | Después de `0-bootstrap` |
+| `GCP_PLAN_SA` | Salida `plan_service_account` | Después de `0-bootstrap` |
+| `GCP_APPLY_SA` | Salida `apply_service_account` | Después de `0-bootstrap` |
+| `GCP_BUILD_SA` | Salida `build_service_account` | Después de `0-bootstrap` |
+| `GCP_DEPLOY_SA` | Salida `deploy_service_account` | Después de `0-bootstrap` |
+| `GCP_PROJECT_ID` | `<id-del-proyecto>` | Después de `0-bootstrap` |
+| `COST_CENTER` | `<centro-de-costo>` | Después de `0-bootstrap` |
+| `PROD_APPROVERS` | `<usuario1>,<usuario2>,…` (usuarios de GitHub) | Antes de encender prod |
+| `NOTIFICATION_EMAIL` | `<correo-del-equipo>`. Opcional: vacía, las alertas no tienen canal | Cuando exista el correo |
+| `TF_ROOTS` | Lista JSON de raíces (ver el paso 5) | Antes de encender el pipeline |
+| `PIPELINE_ENABLED` | `true` | Al final: enciende el pipeline |
+| `IMAGE_REPOSITORY` | Salida `image_repository_url` de `2-security` | Después de `2-security`, antes del Build |
+| `BINAUTHZ_ATTESTOR` | Salida `binauthz_attestor_id` | Después de `2-security`, antes del Build |
+| `BINAUTHZ_KEY_VERSION` | Salida `binauthz_signing_key_version` | Después de `2-security`, antes del Build |
+| `CONFIG_REPOSITORY` | Salida `config_repository_url` | Después de `2-security`, antes del Build |
+
+Cuatro variables más **solo existen durante una medición o un simulacro** en
+el sandbox, y se borran al terminar:
+
+| Variable | Qué hace |
+|---|---|
+| `PROD_MIN_APPROVALS` | Baja las aprobaciones de prod (por defecto 2) |
+| `PROD_ALLOW_SELF_APPROVAL` | `true` deja aprobar a quien lanzó la corrida |
+| `PROD_SQL_NAME_SUFFIX` | Sufijo del nombre de Cloud SQL de prod: un nombre borrado queda bloqueado unos 7 días |
+| `PROD_DNS_ENDPOINT` | `true` abre el endpoint DNS (con IAM) de los clústeres de prod ([ADR 0013](docs/adr/0013-despliegue-por-endpoint-dns.md)) |
+
+Ejemplo, con el valor saliendo directo de Terraform:
+
+```bash
+gh variable set GCP_APPLY_SA --body "$(terraform -chdir=stages/0-bootstrap output -raw apply_service_account)"
+```
+
+### 4. Orden de las raíces y qué va por dónde
+
+| Raíz | Carpeta | Cómo se aplica |
+|---|---|---|
+| `0-bootstrap` | `stages/0-bootstrap` | **Local**, una persona con `owner` |
+| `security` | `stages/2-security` | Pipeline |
+| `observability` | `stages/6-observability` | Pipeline (lee las llaves de `security`) |
+| `shared` | `stages/3-networks/envs/shared` | Pipeline |
+| `dev`, `qa`, `prod` | `stages/3-networks/envs/<entorno>` | Pipeline (leen `shared`) |
+| `workloads-dev`, `workloads-qa`, `workloads-prod` | `stages/5-workloads/envs/<entorno>` | Pipeline (leen su red y `security`) |
+| `1-org`, `4-projects` | `stages/1-org`, `stages/4-projects` | **Ninguno.** Solo código ([ADR 0021](docs/adr/0021-org-y-proyectos-sin-desplegar.md)) |
+
+El workflow Apply las recorre en este orden; cada job espera al anterior y se
+salta si su raíz no está en `TF_ROOTS`:
+
+```
+security ─┬─ observability
+          └─ shared → dev → workloads-dev → qa → workloads-qa
+               → red de prod (plan → aprobación → apply)
+               → workloads-prod (plan → aprobación → apply)
+```
+
+**En local solo van** `0-bootstrap`, los `plan` de revisión y la limpieza del
+sandbox (por ejemplo, destruir prod). Nada se aplica a mano en qa ni en prod.
+
+**`1-org` y `4-projects` existen solo como código** con pruebas simuladas.
+Necesitan una organización de GCP, que no hay; no están en `TF_ROOTS` ni en
+ningún workflow. Si algún día hay organización, el procedimiento (nunca
+ejecutado) es [aplicar-org-y-proyectos](docs/runbooks/aplicar-org-y-proyectos.md).
+
+### 5. Encender el pipeline y crecer `TF_ROOTS`
+
+**`TF_ROOTS` sin definir vale `["shared","dev"]`**, sin `security`: así el
+pipeline fallaría, porque dev y sus cargas leen las llaves de `security`.
+Defínela siempre de forma explícita.
+
+En un proyecto nuevo, los planes del CI de una raíz fallan mientras no exista
+el estado de la raíz de la que lee. Por eso conviene crecer la lista por
+tandas y lanzar el Apply a mano (`gh workflow run apply.yml`) en cada una. Es
+lo que se deduce de los workflows; **no se ha probado en un proyecto nuevo**.
+
+| Tanda | `TF_ROOTS` | Qué crea |
+|---|---|---|
+| 1 | `["security"]` | Llaves KMS por entorno, secreto vacío de la VPN, Binary Authorization y los repositorios de imágenes y de configuración |
+| 2 | Se agregan `"observability"`, `"shared"` y `"dev"` | Logs centrales con CMEK y alertas; hub; red de dev |
+| 3 | Se agrega `"workloads-dev"` | GKE Autopilot, Cloud SQL, bucket y cuentas de dev |
+| 4 (opcional, cuesta) | Se agregan `"qa"` y `"workloads-qa"` | Red y cómputo de qa |
+| 5 (cuesta) | Se agregan `"prod"` y `"workloads-prod"` | Red de prod; luego GKE, Cloud SQL con HA y réplica en us-east4 |
+
+Lo de siempre en el sandbox: `["security","observability","shared","dev","workloads-dev"]`.
+
+Después de la tanda 1 se ponen las cuatro variables del Build (paso 3).
+
+Para `2-security` y `6-observability` hay detalles propios en
+[ADR 0008](docs/adr/0008-llaves-y-secretos.md) y
+[ADR 0010](docs/adr/0010-observabilidad.md). Para planear `2-security` en local
+hace falta `USER_PROJECT_OVERRIDE=true GOOGLE_BILLING_PROJECT=<proyecto>`.
+Para conectar la VPN real, el secreto se carga con el
+[runbook del secreto de la VPN](docs/runbooks/cargar-secreto-vpn.md).
+
+### 6. Encender prod
+
+1. Agrega `"prod"` y `"workloads-prod"` a `TF_ROOTS` y pon `PROD_APPROVERS`.
+2. Lanza el Apply. Prod va en **dos etapas** en la misma corrida: red, y luego
+   cómputo y datos. Cada una tiene su plan y su aprobación
+   ([ADR 0007](docs/adr/0007-pipeline-sin-github-pro.md)).
+3. Cada etapa abre un issue. Se aprueba comentando `approve`. Hacen falta 2
+   aprobaciones de `PROD_APPROVERS` por etapa, y quien lanzó la corrida no
+   cuenta: **desde cero son 4 aprobaciones de dos personas distintas a quien
+   lanza.** Ese flujo completo **no se ha probado**; la medición del 24 nov
+   usó 1 aprobación autoaprobada.
+4. Una etapa sin cambios no pide aprobación.
+5. El issue caduca a las **6 horas** y cancela el resto de la corrida. Hasta
+   el 24 nov eran 60 minutos y así se cayeron dos corridas.
+
+Para quitar prod del sandbox, en local: aplicar `5-workloads/envs/prod` con
+`deletion_protection=false` (el pipeline lo crea protegido), destruirlo y
+luego destruir `3-networks/envs/prod`. Quedan 3 restos de la red (VPC vacía,
+rango y conexión de Private Service Access) que Google no suelta. Detalle en la
+[limpieza del 24 nov](docs/runbooks/medicion-una-corrida-2026-11-24.md#limpieza).
+
+**Interruptores de prod**, en `stages/5-workloads/envs/prod/variables.tf`,
+cada uno por pull request:
+
+| Variable | Por defecto | Qué hace |
+|---|---|---|
+| `gitops_package_digest` | `null` | Digest del paquete de manifiestos que Config Sync aplica en prod |
+| `dr_cluster_enabled` | `false` | Clúster de DR en us-east4. No cabe en la cuota junto con dev y el clúster principal |
+
+Los interruptores de dev están en [Interruptores de dev](#interruptores-de-dev).
+
+### 7. Build y GitOps
+
+- **Build** (`build.yml`) corre al cambiar `app/**` o a mano. Construye la
+  imagen de `app/demo`, la sube, la escanea, firma el digest para Binary
+  Authorization, la despliega en dev por el endpoint DNS de GKE y publica el
+  paquete de manifiestos para prod
+  ([ADR 0012](docs/adr/0012-artifact-registry-y-build.md),
+  [ADR 0013](docs/adr/0013-despliegue-por-endpoint-dns.md)). Necesita las
+  cuatro variables de `2-security`. `scripts/demo-build.sh` lo lanza y lo
+  sigue.
+- **Prod no se despliega desde el Build.** Promover a prod es un pull request
+  que pone el digest publicado en `gitops_package_digest`. Config Sync lo jala
+  y Binary Authorization bloquea cualquier imagen sin firma
+  ([ADR 0014](docs/adr/0014-gitops-para-prod.md)). **Probado solo en local**
+  el 23 nov ([evidencia](docs/runbooks/prueba-gitops-prod-2026-11-23.md));
+  nunca se ha promovido por el pipeline.
+- **Imágenes del simulacro** (`drill-images.yml`), solo a mano: copia y firma
+  las imágenes que usa el [simulacro de DR con carga](docs/runbooks/simulacro-dr-con-carga.md).
+  Ese simulacro **nunca se ha ejecutado**.
 
 ## Probar sin tocar GCP
 
