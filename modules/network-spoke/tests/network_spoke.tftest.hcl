@@ -72,8 +72,8 @@ run "subredes_con_pga_y_flow_logs" {
   }
 
   assert {
-    condition     = alltrue([for s in google_compute_subnetwork.this : s.log_config[0].flow_sampling == 0.5])
-    error_message = "Los flow logs deben muestrear al 0.5."
+    condition     = alltrue([for s in google_compute_subnetwork.this : s.log_config[0].flow_sampling == 1])
+    error_message = "Los flow logs deben muestrear todos los flujos (1.0) por defecto: control CIS 3.8."
   }
 
   assert {
@@ -84,6 +84,50 @@ run "subredes_con_pga_y_flow_logs" {
   assert {
     condition     = toset([for r in google_compute_subnetwork.this["usc1"].secondary_ip_range : r.range_name]) == toset(["gke-pods", "gke-services"])
     error_message = "La subred principal debe reservar los rangos secundarios de GKE."
+  }
+}
+
+# Control CIS 2.12: Cloud DNS registra las consultas de todas las VPC.
+run "logs_de_dns_activos_por_defecto" {
+  command = plan
+
+  assert {
+    condition     = length(google_dns_policy.logging) == 1
+    error_message = "El spoke debe tener una política de DNS por defecto."
+  }
+
+  assert {
+    condition     = google_dns_policy.logging[0].enable_logging == true
+    error_message = "La política de DNS del spoke debe registrar las consultas."
+  }
+
+  assert {
+    condition     = google_dns_policy.logging[0].name == "bnt-prod-net-spoke-dns-logging-policy"
+    error_message = "El nombre de la política de DNS no sigue la convención."
+  }
+
+  # El reenvío entrante es cosa del hub: la oficina pregunta ahí, no en los spokes.
+  assert {
+    condition     = google_dns_policy.logging[0].enable_inbound_forwarding == false
+    error_message = "La política del spoke no debe abrir reenvío entrante."
+  }
+
+  assert {
+    condition     = length(google_dns_policy.logging[0].networks) == 1
+    error_message = "La política de DNS debe aplicarse a la VPC del spoke y solo a ella."
+  }
+}
+
+run "logs_de_dns_se_pueden_apagar" {
+  command = plan
+
+  variables {
+    enable_dns_logging = false
+  }
+
+  assert {
+    condition     = length(google_dns_policy.logging) == 0
+    error_message = "Con enable_dns_logging = false no debe crearse la política de DNS."
   }
 }
 
@@ -246,4 +290,29 @@ run "falla_con_entorno_desconocido" {
   }
 
   expect_failures = [var.env]
+}
+
+# Control CIS 3.8: muestreo completo por defecto; la variable permite bajarlo
+# hasta el mínimo de la especificación de Banorte (0.5), nunca menos.
+run "flow_logs_se_pueden_bajar_al_minimo" {
+  command = plan
+
+  variables {
+    flow_log_sampling = 0.5
+  }
+
+  assert {
+    condition     = alltrue([for s in google_compute_subnetwork.this : s.log_config[0].flow_sampling == 0.5])
+    error_message = "flow_log_sampling debe poder bajarse a 0.5."
+  }
+}
+
+run "falla_con_muestreo_menor_al_minimo" {
+  command = plan
+
+  variables {
+    flow_log_sampling = 0.4
+  }
+
+  expect_failures = [var.flow_log_sampling]
 }

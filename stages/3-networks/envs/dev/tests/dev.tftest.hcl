@@ -89,6 +89,12 @@ run "aislado_de_los_otros_entornos" {
 run "dns_del_entorno" {
   command = plan
 
+  # Control CIS 2.12: el spoke registra sus consultas DNS.
+  assert {
+    condition     = module.spoke.dns_logging_policy_name == "bnt-dev-net-spoke-dns-logging-policy"
+    error_message = "El spoke de dev debe tener la política que registra las consultas DNS."
+  }
+
   assert {
     condition     = module.dns.private_zone_dns_name == "dev.gcp.bnt.internal."
     error_message = "La zona privada debe ser dev.gcp.bnt.internal."

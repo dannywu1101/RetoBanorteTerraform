@@ -53,10 +53,29 @@ resource "google_compute_subnetwork" "sim" {
   ip_cidr_range            = var.sim_subnet_cidr
   private_ip_google_access = true
 
+  # Muestreo completo, igual que el hub y los spokes (control CIS 3.8).
   log_config {
     aggregation_interval = "INTERVAL_5_SEC"
-    flow_sampling        = 0.5
+    flow_sampling        = 1.0
     metadata             = "INCLUDE_ALL_METADATA"
+  }
+}
+
+# Logs de consultas DNS de la VPC simulada (control CIS 2.12). Cloud DNS solo
+# registra las consultas de una VPC con una política que tenga enable_logging;
+# las del hub y los spokes ya la tienen. Sin reenvío entrante: nadie le pregunta
+# a esta VPC. Mismo count que la red: sin simulación no se crea nada.
+resource "google_dns_policy" "sim" {
+  count = local.sim_enabled ? 1 : 0
+
+  project                   = var.hub_project_id
+  name                      = "${local.sim_prefix}-dns-logging-policy"
+  description               = "Registra las consultas DNS de la VPC simulada de la oficina"
+  enable_inbound_forwarding = false
+  enable_logging            = true
+
+  networks {
+    network_url = google_compute_network.sim[0].id
   }
 }
 

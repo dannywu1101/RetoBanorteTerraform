@@ -1,6 +1,7 @@
 # Despliegue al hacer merge en main (CLAUDE.md §3.6):
 #   security (2-security) → shared → dev → workloads-dev (5-workloads/dev) →
-#   qa → red de prod (plan → 2 aprobaciones → apply) →
+#   qa → workloads-qa (5-workloads/qa) →
+#   red de prod (plan → 2 aprobaciones → apply) →
 #   workloads-prod (plan → 2 aprobaciones → apply).
 #
 # Interruptor: no hace nada hasta que la variable del repo PIPELINE_ENABLED sea
@@ -183,6 +184,30 @@ jobs:
       - name: terraform apply
         run: terraform -chdir="$ROOT_DIR" apply -no-color tfplan
 
+  # Cómputo y datos de qa. Va después de la red de qa porque lee sus salidas.
+  # Solo corre si workloads-qa está en TF_ROOTS (hoy no: queda apagado).
+  workloads-qa:
+    needs: qa
+    if: ${{ !failure() && !cancelled() && vars.PIPELINE_ENABLED == 'true' && contains(fromJSON(vars.TF_ROOTS || '["shared","dev"]'), 'workloads-qa') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/terraform-init
+        with:
+          root: workloads-qa
+          service_account: ${{ vars.GCP_APPLY_SA }}
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          state_bucket: ${{ vars.TF_STATE_BUCKET }}
+          terraform_version: ${{ env.TF_VERSION }}
+      - name: terraform plan
+        run: terraform -chdir="$ROOT_DIR" plan -no-color -out=tfplan
+      - name: terraform apply
+        run: terraform -chdir="$ROOT_DIR" apply -no-color tfplan
+
   # --- prod: dos etapas, cada una con su plan y sus 2 aprobaciones -----------
   # 1) red de prod   2) cómputo y datos de prod (workloads-prod)
   #
@@ -199,7 +224,7 @@ jobs:
   # PROD_ALLOW_SELF_APPROVAL ("true"). Al terminar se borran las dos.
 
   prod-plan:
-    needs: qa
+    needs: workloads-qa
     if: ${{ !failure() && !cancelled() && vars.PIPELINE_ENABLED == 'true' && contains(fromJSON(vars.TF_ROOTS || '["shared","dev"]'), 'prod') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -293,7 +318,7 @@ jobs:
   # tenía cambios o prod no está en TF_ROOTS, se saltó y se sigue. Si la
   # aprobación de la red se negó o venció, esta etapa no corre.
   workloads-prod-plan:
-    needs: [qa, prod-plan, prod-approval, prod-apply]
+    needs: [workloads-qa, prod-plan, prod-approval, prod-apply]
     if: ${{ !failure() && !cancelled() && vars.PIPELINE_ENABLED == 'true' && contains(fromJSON(vars.TF_ROOTS || '["shared","dev"]'), 'workloads-prod') && contains(fromJSON('["success","skipped"]'), needs.prod-approval.result) && contains(fromJSON('["success","skipped"]'), needs.prod-apply.result) }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
