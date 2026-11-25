@@ -41,11 +41,14 @@ resource "google_sql_database_instance" "primary" {
 
     # Respaldo diario + PITR: se puede volver a cualquier minuto de los últimos
     # pitr_log_retention_days días (RPO de minutos, meta ≤ 15 min).
+    # Con native_backups_enabled = false los hace Backup and DR (módulo
+    # backup-dr, ADR 0023): una instancia no puede usar los dos, y el PITR lo
+    # gobierna el plan de Backup and DR. Los demás campos se quedan como están.
     backup_configuration {
-      enabled                        = true
+      enabled                        = var.native_backups_enabled
       start_time                     = "08:00" # 02:00 en Ciudad de México
       location                       = var.region
-      point_in_time_recovery_enabled = true
+      point_in_time_recovery_enabled = var.native_backups_enabled
       transaction_log_retention_days = var.pitr_log_retention_days
 
       backup_retention_settings {

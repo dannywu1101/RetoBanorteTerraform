@@ -27,6 +27,7 @@ Cuatro workflows en `.github/workflows/`:
 | `apply.yml` | Push a `main` o a mano | shared → dev → qa → red de prod (plan → **2 aprobaciones** → apply) → cómputo y datos de prod (plan → **2 aprobaciones** → apply) | apply |
 | `drift.yml` | Diario 7:00 (CDMX) o a mano | `plan -detailed-exitcode`; abre un issue si hay drift | plan |
 | `push-directo.yml` | Push a `main` | Abre un issue si el commit no vino de un pull request | ninguna |
+| `infracost.yml` | Cada pull request a `main` (agregado el 25 nov 2026) | Comenta la diferencia de costo de las raíces de `TF_ROOTS`; se salta sin el secreto `INFRACOST_API_KEY` (deuda 7) | ninguna |
 
 Controles que reemplazan lo que GitHub no da gratis:
 
@@ -51,6 +52,7 @@ se interpola directo en los comandos.
 | 4 | El plan guardado de prod viaja como artifact | Puede contener valores sensibles en claro (la clave de la VPN real); se borra en 1 día | Separar el estado de la VPN o usar environments |
 | 5 | Minutos de Actions | Plan gratuito: 2,000 min/mes. Estimado: PR ≈ 10 min, apply ≈ 6 min, drift ≈ 4 min/día (≈ 120/mes), cada aprobación hasta 360 min (6 h, subido el 24 nov 2026; antes 60 min y dos corridas caducaron) | Vigilar el uso en Settings → Billing |
 | 6 | "Plan con costo" de §3.6 | No implementado: Infracost necesita una API key | Crear la key gratuita y agregar un paso al CI |
+| 7 | Costo de Infracost en el PR (25 nov 2026; avanza la deuda 6) | Workflow aparte `infracost.yml` (no toca `ci.yml`): en cada PR a `main` corre `infracost/actions/diff` v5.0.1 (fijada por SHA, imagen `ghcr.io/infracost/ci` v2.1.6 fijada por digest) sobre las raíces de `TF_ROOTS` en `main` y en el PR, y comenta la diferencia de costo mensual. Lee el código (sin plan y **sin credenciales de GCP**; permisos `contents: read` y `pull-requests: write`); los valores de `terraform_remote_state` quedan desconocidos, así que algunos costos pueden salir como "por uso" o en 0. El código se analiza en el runner; a Infracost Cloud solo suben la estimación y los metadatos del PR (según su documentación, sin verificar). **Sin el secreto `INFRACOST_API_KEY` el job se salta con un aviso y termina en verde.** Minutos: cada evento del PR (abrir o empujar) es una corrida; saltada tarda segundos pero GitHub cobra 1 min (redondea cada job al minuto); con la llave, ESTIMADO 2 a 3 min (bajar la imagen, ~685 MB sin comprimir, y escanear base y head), sin medir. Un PR típico con 3 empujes: ~3 min sin llave, ~6 a 9 min con llave, que se suman al presupuesto de Actions | Crear la llave: entrar a [dashboard.infracost.io](https://dashboard.infracost.io) (cuenta gratuita) → Organization settings → CLI tokens → **Create CLI v2 tokens**; copiar el token y guardarlo en GitHub → Settings → Secrets and variables → Actions → New repository secret, nombre `INFRACOST_API_KEY`. Debe ser un token **CLI v2**: una llave vieja `ico-…` no la acepta (https://github.com/infracost/ci#getting-started). Vigilar los minutos en Settings → Billing |
 
 Con la aprobación excluyendo a quien hizo el merge, si Danny hace el merge
 solo quedan `gmonmarr` y `mcardenas3` como aprobadores y **ambos** deben

@@ -47,6 +47,19 @@ resource "google_project_service_identity" "cloud_run" {
   depends_on = [google_project_service.this]
 }
 
+# Backup and DR (módulo backup-dr, ADR 0023): el agente aparece solo con el
+# primer recurso de Backup and DR; se crea ya para darle permiso sobre la llave
+# sql de prod ANTES de que exista la asociación (sin ese permiso falla).
+# https://docs.cloud.google.com/backup-disaster-recovery/docs/configuration/set-up-cmek
+resource "google_project_service_identity" "backup_dr" {
+  provider = google-beta
+
+  project = var.project_id
+  service = "backupdr.googleapis.com"
+
+  depends_on = [google_project_service.this]
+}
+
 data "google_storage_project_service_account" "this" {
   project = var.project_id
 }
@@ -64,5 +77,6 @@ locals {
     artifact_registry = "serviceAccount:service-${local.project_number}@gcp-sa-artifactregistry.iam.gserviceaccount.com"
     redis             = "serviceAccount:service-${local.project_number}@cloud-redis.iam.gserviceaccount.com"
     cloud_run         = "serviceAccount:service-${local.project_number}@serverless-robot-prod.iam.gserviceaccount.com"
+    backup_dr         = "serviceAccount:service-${local.project_number}@gcp-sa-backupdr.iam.gserviceaccount.com"
   }
 }

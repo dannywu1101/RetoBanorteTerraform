@@ -10,7 +10,7 @@ escribe uno nuevo que lo reemplaza.
 | [0002](0002-nat-por-spoke.md) | Cloud NAT en cada spoke, no en el hub | Aceptada; difiere del Diagrama 2 |
 | [0003](0003-rangos-reservados.md) | Reservar desde ahora rangos de GKE, proxy-only y PSA | Propuesta; pendiente de Guillermo y Banorte |
 | [0004](0004-modo-sandbox.md) | Dos modos: sandbox y landing zone | Aceptada |
-| [0005](0005-secreto-vpn-en-estado.md) | La clave de la VPN queda en el estado de Terraform | **Abierta: decide el equipo** |
+| [0005](0005-secreto-vpn-en-estado.md) | La clave de la VPN queda en el estado de Terraform | Aceptada el 25 nov con deuda (opción 1); la cuenta de plan también lee el estado |
 | [0006](0006-bootstrap-permanente-y-wif.md) | Bootstrap permanente: estado en bucket CMEK y pipeline con Workload Identity | Aceptada |
 | [0007](0007-pipeline-sin-github-pro.md) | Pipeline de CI/CD sin GitHub Pro: aprobación con acción, restricción por usuario y alertas | Aceptada (temporal); probada a medias el 23 nov (prod en dos etapas), falta la ruta completa con aprobaciones |
 | [0008](0008-llaves-y-secretos.md) | Llaves propias (CMEK) por entorno y servicio, y secreto de la VPN | Aceptada; VPC-SC bloqueado por falta de organización |
@@ -28,5 +28,6 @@ escribe uno nuevo que lo reemplaza.
 | [0020](0020-mig-no-se-construye.md) | No se construye un módulo de MIG: GKE Autopilot y Cloud Run cubren el cómputo de aplicación | Aceptada por el equipo el 23 nov; sin respuesta de Banorte |
 | [0021](0021-org-y-proyectos-sin-desplegar.md) | `1-org`, `4-projects` y sus módulos (`folder`, `iam`, `org-policies`, `project`, `vpc-sc`) se entregan como código con pruebas simuladas, sin desplegar y fuera del pipeline: no hay organización de GCP | Aceptada por el equipo el 24 nov; sin respuesta de Banorte; nada aplicado contra GCP |
 | [0022](0022-controles-cis-que-no-se-cierran.md) | Controles CIS que no se cierran: roles de administración de la cuenta de apply (1.5, 1.6, 1.8), sink de logs con filtro (2.2) y Confidential Computing (4.11); Bucket Lock (2.3) y logs de DNS de la red de simulación (2.12) quedan abiertos | Aceptada por el equipo el 24 nov; sin respuesta de Banorte; 2.3 abierto (decide el dueño) y 2.12 sin decidir; análisis estático, Security Command Center no se corrió |
+| [0024](0024-acceso-de-emergencia-a-prod.md) | Acceso de emergencia a prod (break-glass) en el sandbox: primero por el pipeline; para entrar, rol predefinido con condición de tiempo; la persona con `owner` solo como último recurso | Propuesta por el equipo el 25 nov; sin respuesta de Banorte; nunca ensayado |
 
 Formato: contexto → decisión → alternativas → consecuencias.

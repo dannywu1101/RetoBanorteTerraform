@@ -153,7 +153,7 @@ Sync conectado.
 
 | Opción | Choque |
 |---|---|
-| A Variable nueva en `5-workloads/prod` que abra el endpoint DNS con IAM durante el simulacro, aplicada por el pipeline | Es un cambio de Terraform en prod (no existe hoy). Abrir y cerrar pasa cada vez por la aprobación de `workloads-prod` |
+| A Variable de repo `PROD_DNS_ENDPOINT = true` (PR #107, `dns_endpoint_external_access` en `5-workloads/prod`): abre el endpoint DNS con IAM de los dos clústeres de prod, aplicada por el pipeline | Ya existe. Puesta **antes** de lanzar el Apply que levanta prod no cuesta una aprobación aparte; cerrarla (borrarla y volver a correr el Apply) pasa por la aprobación de `workloads-prod` |
 | B Una /32 temporal en `master_authorized_cidrs` (la variable ya existe en prod y se hereda al de DR) con un apply **local** | **Choca con "nada se aplica a mano en prod"** (CLAUDE.md §5). Es lo que se hizo en la prueba de GitOps del 23 nov |
 | C Meter las cargas en el paquete de GitOps | Hace falta cambiar el job `publicar-paquete`. Config Sync no está en el clúster de DR. Y `logs` y `exec` siguen necesitando acceso. Respaldo: los registros también llegan a Cloud Logging |
 
@@ -252,13 +252,13 @@ réplica, 2 clústeres) mientras dure. No se estimó en dólares.
 ## 5. Aprobaciones del pipeline y tiempo (ESTIMACIÓN)
 
 - Cada etapa de prod **con cambios** pide 1 aprobación de **2 personas distintas de quien lanza** la corrida.
-- Cada aprobación **caduca a los 60 min** (`timeout-minutes: 60` en `.github/workflows/apply.yml`).
+- Cada aprobación **caduca a las 6 horas** (`timeout-minutes: 360` en `prod-approval` y `workloads-prod-approval` de `.github/workflows/apply.yml`, PR #104; antes eran 60 min).
 - Una etapa sin cambios no pide nada.
 
 | Momento | Etapas con aprobación |
 |---|---|
-| Levantar prod (red, luego cómputo y datos con `dr_cluster_enabled = true` y un `sql_name_suffix` nuevo) | 2: red de prod + `workloads-prod` |
-| Abrir el acceso (bloqueo 2-A) | 0 si va en el mismo PR; 1 si va aparte |
+| Levantar prod (red, luego cómputo y datos con `dr_cluster_enabled = true` y un `PROD_SQL_NAME_SUFFIX` nuevo) | 2: red de prod + `workloads-prod` |
+| Abrir el acceso (bloqueo 2-A) | 0 si `PROD_DNS_ENDPOINT` se pone antes de levantar prod; 1 si se pone después |
 | Cerrar el acceso (2-A) | 1 |
 | Destruir | Hasta hoy prod se destruyó en local (simulacros del 22 y 23 nov). Decisión del dueño |
 
@@ -304,10 +304,11 @@ Sigue haciendo falta el bloqueo 3 (la tabla) y acceso a dev (una /32 en
 
 | # | Paso | Se cronometra |
 |---|---|---|
-| 0 | **Requiere el PR #99 (`feat/prod-dr-cluster`) fusionado**: el clúster de DR (`dr_cluster_enabled`) y los rangos de GKE de us-east4 solo existen ahí | — |
+| 0 | El PR #99 (clúster de DR y rangos de GKE de us-east4) y el #107 (`PROD_DNS_ENDPOINT`) ya están en `main`. Lanzar antes el workflow "Imágenes del simulacro" (bloqueo 1) | — |
 | 1 | Resolver los bloqueos 1, 2 y 3. **Congelar `main`**: durante el simulacro no se fusiona nada (un Apply de prod en medio rompería la topología) | — |
 | 2 | dev en 0 nodos; revisar la cuota (sección 4) | — |
-| 3 | PR con `dr_cluster_enabled = true`, un `sql_name_suffix` sin usar en los últimos ~7 días y (si aplica) el digest de GitOps. Apply por el pipeline con sus 2 aprobaciones | inicio y fin de cada job (resumen del workflow) |
+| 3 | Poner las variables de repo (`TF_ROOTS` con `prod` y `workloads-prod`, `PROD_SQL_NAME_SUFFIX` con un sufijo sin usar en los últimos ~7 días, `PROD_DNS_ENDPOINT = true`) **antes** de fusionar. Luego un solo PR con `dr_cluster_enabled = true` y `gitops_package_digest` (las dos son código: no tienen variable de repo). Al fusionarlo, el Apply corre solo, con sus 2 etapas de aprobación. **Esperado:** con `prod` y `workloads-prod` ya en `TF_ROOTS`, el plan del CI de ese PR (matriz sobre `TF_ROOTS`) puede fallar en `workloads-prod`, porque la red de prod todavía no está completa (no comprobado); no bloquea la fusión (no hay protección de rama). El drift diario también planea prod mientras esté arriba | inicio y fin de cada job (resumen del workflow) |
+| 3b | **El digest de GitOps no es opcional para este simulacro:** sin él, Config Sync no se configura, no existen el espacio `app` ni el Service `demo` en us-central1, y el render de `usc1` falla al aplicar (espacio inexistente) y el tráfico no tiene a quién pegarle | — |
 | 4 | Crear la tabla en la primaria con `app/drill/sql/schema.sql` (bloqueo 3) | — |
 
 ### 6.2 Carga
@@ -315,6 +316,17 @@ Sigue haciendo falta el bloqueo 3 (la tabla) y acceso a dev (una /32 en
 En el clúster de DR todavía no existe el espacio `app` (lo crea el paquete de
 `demo`, que llega hasta el corte): crearlo antes con
 `kubectl --context "$CTX_USE4" create namespace app`.
+
+Credenciales por el endpoint DNS (con `PROD_DNS_ENDPOINT = true`):
+`gcloud container clusters get-credentials bnt-prod-app-gke --region=us-central1 --dns-endpoint --project=PROYECTO`
+y lo mismo con `bnt-prod-app-gke-dr --region=us-east4`.
+
+**Inventario de activos:** las cargas del simulacro (`drill-*`, la cuenta
+`app/app` y el ConfigMap `drill-scripts`) se crean con `kubectl` y no están en
+`app/demo/k8s` (el espacio `app` sí está, así que cuenta como administrado):
+`scripts/inventario-activos.sh` las cuenta como **sin administrar** y con
+`--estricto` sale con 1. Medir el inventario antes de aplicar la carga o
+después de borrarla, no durante.
 
 ```bash
 # us-central1: escritor contra la primaria y tráfico contra demo
@@ -333,10 +345,19 @@ PROJECT_ID=PROYECTO SQL_INSTANCE=SQL scripts/simulacro-render.sh use4 | kubectl 
 |---|---|---|
 | 1 | `gcloud sql instances patch SQL-dr --no-enable-database-replication --project=PROYECTO` | **`T_corte`** = `startTime` de esa operación; **`T_congelado`** = su `endTime` |
 | 1b | Comprobar el congelamiento (sección 2): `pg_stat_wal_receiver` dos veces en la réplica, con ~10 s de diferencia. Se puede usar el escritor de DR: `kubectl exec ... -c writer -- psql -X -c "..."` | LSN y hora de cada consulta |
-| 2 | Desplegar `demo` en el clúster de DR (variante en frío, sección 3) | hora del apply |
+| 2 | Desplegar `demo` en el clúster de DR (variante en frío, sección 3), con el comando de abajo | hora del apply |
 | 3 | `gcloud sql instances promote-replica SQL-dr --project=PROYECTO` (**irreversible**) | `startTime` y `endTime` |
 | 4 | Esperar el primer `ok` del escritor de DR y la primera 2xx del tráfico de DR | lo calcula la medición |
 | 5 | ~30 s después del corte: `scripts/simulacro-exportar.sh usc1 <carpeta>` y **borrar la carga de us-central1** (`kubectl delete deployment drill-writer drill-traffic -n app`). La primaria vieja sigue aceptando escrituras: nadie debe escribirle (split-brain) | — |
+
+Paso 2, desplegar `demo` en el clúster de DR. `DEMO_IMAGE` es la misma imagen
+firmada, por digest, que despliega el paquete de GitOps ("Imagen que despliega"
+en el resumen del Build):
+
+```bash
+DEMO_IMAGE=us-central1-docker.pkg.dev/PROYECTO/bnt-common-images/demo@sha256:...
+sed "s|IMAGE_PLACEHOLDER|$DEMO_IMAGE|" app/demo/k8s/demo.yaml | kubectl --context "$CTX_USE4" apply -f -
+```
 
 ```bash
 gcloud sql operations list --instance=SQL-dr --project=PROYECTO --limit=5 \
@@ -377,13 +398,13 @@ python3 scripts/simulacro_medir.py --cut "<T_corte>" --freeze-end "<T_congelado>
 |---|---|---|
 | `app/drill/writer.sh` | Inserta `(writer, seq)` cada 200 ms, reintenta el mismo `seq` si falla, retoma tras un reinicio y registra una línea por intento | En local contra PostgreSQL 17: 20 filas sin huecos con un reinicio en medio; `dup` y `err` provocados a propósito. **No** con el proxy ni con login IAM |
 | `app/drill/traffic.py` | N solicitudes por segundo a un URL; registra hora, región y código (000 = sin respuesta) | En local contra `http.server` y contra un puerto cerrado |
-| `app/drill/k8s/drill.yaml` | Cuenta `app/app` con Workload Identity, escritor con el proxy como sidecar nativo, generador de tráfico | `kubectl apply --dry-run=client`, sin clúster |
+| `app/drill/k8s/drill.yaml` | Cuenta `app/app` con Workload Identity, escritor con el proxy como sidecar nativo, generador de tráfico | Render con un ID de ejemplo y lectura con PyYAML (tipos, nombres, imágenes, selectores). `kubectl apply --dry-run=client` **no** sirve sin clúster: igual pide el descubrimiento de la API, aun con `--validate=false` (ensayo del 25 nov) |
 | `app/drill/images.env` | Origen público (por digest, 24 nov 2026) y nombre de la copia de las 3 imágenes | — |
 | `.github/workflows/drill-images.yml` | Copia las 3 imágenes a `bnt-common-images` sin cambiar el digest y firma índice y `linux/amd64` | `actionlint` y el filtro de plataformas contra los índices reales, en local. **Nunca ejecutado** |
 | `app/drill/sql/schema.sql` | Tabla `drill_writes` | En local |
 | `scripts/simulacro-render.sh` | Sustituye las variables, arma la referencia a las copias firmadas (o a las públicas con `IMAGE_ORIGIN=upstream`) y el ConfigMap con los scripts | En local, con un ID de proyecto de ejemplo |
 | `scripts/simulacro-exportar.sh` | Junta registros y volcados con `kubectl logs` y `exec` | Solo la consulta del volcado, en local |
-| `scripts/simulacro_medir.py` | Calcula RPO, RTO y fallidas | `python3 -m unittest scripts/test_simulacro_medir.py`: sin pérdida, con pérdida, sin recuperación, huecos, reintentos y errores de entrada; y de punta a punta con la salida real del escritor local |
+| `scripts/simulacro_medir.py` | Calcula RPO, RTO y fallidas | `python3 -I -m unittest discover -s scripts -p 'test_simulacro_medir.py'` (con `-I`, la forma `scripts/test_...py` no encuentra el módulo; no hace falta pytest): sin pérdida, con pérdida, sin recuperación, huecos, reintentos y errores de entrada; y de punta a punta con la salida real del escritor local |
 
 Supuestos de las herramientas:
 
