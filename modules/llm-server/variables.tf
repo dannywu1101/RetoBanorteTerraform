@@ -151,3 +151,56 @@ variable "labels" {
     error_message = "labels.managed_by debe ser 'terraform'."
   }
 }
+
+# --- Acceso: nginx con token delante de Ollama ---
+
+variable "token_kms_key" {
+  description = "Llave KMS que cifra el secreto del token (en 2-security es la llave secrets del entorno, sobre la que ya tiene permiso el agente de Secret Manager). Debe estar en la región de la VM."
+  type        = string
+
+  validation {
+    condition     = can(regex("^projects/[^/]+/locations/[^/]+/keyRings/[^/]+/cryptoKeys/[^/]+$", var.token_kms_key))
+    error_message = "token_kms_key debe ser el ID completo de una llave de Cloud KMS."
+  }
+}
+
+variable "token_readers" {
+  description = "Cuentas de servicio que pueden leer el token para llamar al LLM, p. ej. { app = \"serviceAccount:...\" }. Las llaves son fijas para que el for_each no dependa de valores que solo se conocen al aplicar."
+  type        = map(string)
+  default     = {}
+
+  validation {
+    condition     = alltrue([for m in values(var.token_readers) : startswith(m, "serviceAccount:")])
+    error_message = "token_readers solo acepta cuentas de servicio (serviceAccount:...), nunca personas."
+  }
+
+  validation {
+    condition     = !contains(keys(var.token_readers), "vm")
+    error_message = "La llave vm está reservada para la cuenta de la propia VM."
+  }
+}
+
+variable "firewall_policy" {
+  description = "Nombre de la política de firewall de red del entorno (salida firewall_policy_name de 3-networks). Ahí se agregan las dos reglas del puerto del LLM. No sirve con la política jerárquica."
+  type        = string
+
+  validation {
+    condition     = can(regex("^[a-z]([-a-z0-9]*[a-z0-9])?$", var.firewall_policy))
+    error_message = "firewall_policy debe ser el nombre de una política de firewall de red."
+  }
+}
+
+variable "client_cidrs" {
+  description = "Únicos rangos que pueden entrar al puerto del LLM (en dev, el rango de pods de GKE). El resto de la red, aunque sea del mismo entorno, se niega."
+  type        = list(string)
+
+  validation {
+    condition     = length(var.client_cidrs) > 0 && alltrue([for c in var.client_cidrs : can(cidrhost(c, 0))])
+    error_message = "client_cidrs debe tener al menos un CIDR IPv4 válido."
+  }
+
+  validation {
+    condition     = alltrue([for c in var.client_cidrs : !can(cidrhost(c, 0)) || tonumber(split("/", c)[1]) >= 8])
+    error_message = "client_cidrs no puede abrir el LLM a internet (prefijo menor que /8, p. ej. 0.0.0.0/0)."
+  }
+}
