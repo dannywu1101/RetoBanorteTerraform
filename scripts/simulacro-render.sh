@@ -15,7 +15,13 @@
 #   ENVIRONMENT    entorno (por defecto prod; dev para el ensayo)
 #   SQL_INSTANCE   instancia primaria (por defecto bnt-<entorno>-app-sql; con
 #                  sql_name_suffix, p. ej. bnt-prod-app-sql-c). La de DR es <instancia>-dr
-#   PROXY_IMAGE, WRITER_IMAGE, TRAFFIC_IMAGE: por defecto, app/drill/images.env
+#   IMAGE_ORIGIN   registry (por defecto): las copias firmadas en bnt-common-images
+#                  que deja el workflow drill-images.yml, con el digest de
+#                  app/drill/images.env. upstream: las imágenes públicas sin
+#                  firma (solo sirven en dev, Binary Authorization en DRYRUN)
+#   IMAGE_REPOSITORY  repositorio de las copias (por defecto
+#                  us-central1-docker.pkg.dev/$PROJECT_ID/bnt-common-images)
+#   PROXY_IMAGE, WRITER_IMAGE, TRAFFIC_IMAGE: si se dan, mandan sobre lo anterior
 #
 # Requiere kubectl (solo para armar el ConfigMap en local, con --dry-run=client).
 set -euo pipefail
@@ -24,7 +30,7 @@ root="$(cd "$(dirname "$0")/.." && pwd)"
 drill="$root/app/drill"
 
 usage() {
-  sed -n '2,20p' "$0" >&2
+  sed -n '2,26p' "$0" >&2
   exit 1
 }
 
@@ -56,14 +62,33 @@ if ! [[ "$SQL_INSTANCE" =~ ^[a-z][a-z0-9-]{1,90}$ ]]; then
   exit 1
 fi
 
-# Imágenes: las variables de entorno mandan sobre images.env.
-for var in PROXY_IMAGE WRITER_IMAGE TRAFFIC_IMAGE; do
+# Imágenes: las variables de entorno mandan sobre images.env. Por defecto se usa
+# la copia firmada (mismo digest que la de origen) en nuestro repositorio.
+IMAGE_ORIGIN="${IMAGE_ORIGIN:-registry}"
+case "$IMAGE_ORIGIN" in
+  registry | upstream) ;;
+  *) echo "IMAGE_ORIGIN debe ser registry o upstream" >&2; exit 1 ;;
+esac
+IMAGE_REPOSITORY="${IMAGE_REPOSITORY:-us-central1-docker.pkg.dev/$PROJECT_ID/bnt-common-images}"
+
+env_value() {
+  grep -E "^$1=" "$drill/images.env" | cut -d= -f2-
+}
+
+for key in PROXY WRITER TRAFFIC; do
+  var="${key}_IMAGE"
   if [ -z "${!var:-}" ]; then
-    value=$(grep -E "^$var=" "$drill/images.env" | cut -d= -f2-)
+    source_ref=$(env_value "${key}_SOURCE")
+    if [ "$IMAGE_ORIGIN" = upstream ]; then
+      value="$source_ref"
+    else
+      value="$IMAGE_REPOSITORY/$(env_value "${key}_NAME")@${source_ref##*@}"
+    fi
     printf -v "$var" '%s' "$value"
   fi
-  if ! [[ "${!var}" =~ @sha256:[0-9a-f]{64}$ ]]; then
-    echo "$var debe ir fijada por digest (@sha256:...)" >&2
+  # Ruta completa y sin caracteres raros: el valor va dentro de un sed.
+  if ! [[ "${!var}" =~ ^[a-z0-9][a-z0-9./_-]*@sha256:[0-9a-f]{64}$ ]]; then
+    echo "$var debe ser <ruta>@sha256:<digest> (fijada por digest)" >&2
     exit 1
   fi
 done
