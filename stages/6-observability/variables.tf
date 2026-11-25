@@ -32,6 +32,24 @@ variable "log_retention_days" {
   default     = 30
 }
 
+# Control CIS 2.3: retención con candado (Bucket Lock) en el bucket de logs.
+# APAGADO por defecto y así debe quedarse hasta que alguien lo decida a
+# conciencia, porque encenderlo es IRREVERSIBLE:
+#   - el candado no se puede quitar ni acortar el plazo (solo alargarlo);
+#   - ningún log se puede borrar ni sobrescribir antes de cumplir
+#     log_retention_days;
+#   - el bucket no se puede borrar mientras tenga objetos dentro del plazo. Como
+#     llegan logs todos los días, el bucket queda permanente y
+#     `terraform destroy` de esta raíz deja de poder terminar;
+#   - volver a `false` después no lo deshace: Terraform planearía recrear el
+#     bucket y ese borrado fallaría.
+# Antes de encenderlo, log_retention_days debe ser el plazo definitivo.
+variable "log_retention_locked" {
+  description = "true = el bucket de logs lleva una política de retención de log_retention_days con candado (Bucket Lock, CIS 2.3). IRREVERSIBLE: el bucket queda permanente."
+  type        = bool
+  default     = false
+}
+
 variable "cost_center" {
   description = "Etiqueta cost_center."
   type        = string
