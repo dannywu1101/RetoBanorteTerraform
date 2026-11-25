@@ -11,8 +11,14 @@
 # 1 GB en el nivel básico), por eso redis_enabled es false por defecto. Se
 # enciende o se apaga con un PR que cambie ese valor.
 #
-# OJO: mientras exista, el plan del CI de esta raíz falla (a la cuenta de plan
-# le falta redis.instances.getAuthString). Ver la deuda del ADR 0017.
+# Contraseña para la aplicación (ADR 0017): el módulo la copia al secreto
+# bnt-dev-app-redis-auth (CMEK con la llave secrets de dev) y solo la cuenta de
+# la app (bnt-dev-app, por Workload Identity) puede leerlo.
+#
+# ORDEN: antes de encender Redis hay que aplicar 0-bootstrap en local
+# (redis-auth.tf da a la cuenta de plan redis.instances.getAuthString). Sin
+# eso, con la instancia encendida el plan del CI y el drift de esta raíz fallan
+# con "Permission 'redis.instances.getAuthString' denied".
 
 module "redis" {
   source = "../../../../modules/memorystore"
@@ -25,4 +31,7 @@ module "redis" {
   psa_connection = local.network.psa_connection_peering
   kms_key        = local.keys["redis"]
   labels         = local.labels
+
+  auth_secret_kms_key   = local.keys["secrets"]
+  auth_secret_accessors = { app = "serviceAccount:${google_service_account.app.email}" }
 }

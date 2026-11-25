@@ -185,6 +185,50 @@ run "redis_apagado_por_defecto" {
     condition     = length(module.redis) == 0 && output.redis_host == null && output.redis_port == null
     error_message = "Redis cuesta mientras existe: por defecto no debe crearse."
   }
+
+  # Apagado tampoco hay secreto ni permisos sobre él.
+  assert {
+    condition     = output.redis_auth_secret_id == null
+    error_message = "Con Redis apagado no debe existir el secreto de su contraseña."
+  }
+}
+
+# ADR 0017, sección "Contraseña para la aplicación": la raíz pide al módulo que
+# copie la contraseña a un secreto con la llave secrets de dev y que solo la
+# cuenta de la app pueda leerlo.
+run "redis_encendido_copia_la_contrasena_para_la_app" {
+  command = plan
+
+  variables {
+    redis_enabled = true
+  }
+
+  # El correo de la cuenta no se conoce al planear (la raíz usa el del recurso
+  # para que el permiso espere a que la cuenta exista); se fija aquí.
+  override_resource {
+    target          = google_service_account.app
+    override_during = plan
+    values = {
+      email = "bnt-dev-app@bnt-sandbox-test.iam.gserviceaccount.com"
+      name  = "projects/bnt-sandbox-test/serviceAccounts/bnt-dev-app@bnt-sandbox-test.iam.gserviceaccount.com"
+    }
+  }
+
+  assert {
+    condition     = output.redis_auth_secret_id == "bnt-dev-app-redis-auth"
+    error_message = "Con Redis encendido debe crearse el secreto bnt-dev-app-redis-auth."
+  }
+
+  # Lo que la raíz le pasa al módulo, leído de vuelta por sus salidas.
+  assert {
+    condition     = module.redis[0].auth_secret_kms_key == "projects/bnt-sandbox-test/locations/us-central1/keyRings/bnt-dev-sec-usc1-kr/cryptoKeys/secrets"
+    error_message = "El secreto debe cifrarse con la llave secrets de dev, no con la de Redis ni la de otro entorno."
+  }
+
+  assert {
+    condition     = module.redis[0].auth_secret_accessors == { app = "roles/secretmanager.secretAccessor serviceAccount:bnt-dev-app@bnt-sandbox-test.iam.gserviceaccount.com" }
+    error_message = "Solo la cuenta de la aplicación de dev debe poder leer la contraseña, con secretAccessor."
+  }
 }
 
 run "redis_encendido_con_su_llave_y_en_la_red_de_dev" {
