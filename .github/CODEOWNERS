@@ -1,0 +1,40 @@
+# Dueños de código por área (ver ADR 0007, deuda 8).
+#
+# En este repositorio (privado, de cuenta personal, plan gratuito) GitHub no
+# aplica este archivo: "Code owners" en repositorios privados es una función
+# de GitHub Pro o Team. Queda listo para el día en que haya Pro u organización.
+#
+# Regla de GitHub: gana el ÚLTIMO patrón que coincide. Por eso el patrón
+# general va primero y las áreas específicas después.
+#
+# Cada área tiene dos dueños: GitHub no pide revisión al autor del PR, así que
+# con un solo dueño un PR del propio dueño no pediría revisión a nadie.
+
+# Plataforma: todo lo que no sea red ni seguridad (5-workloads,
+# 6-observability, 4-projects, app/, scripts/, docs/, módulos de cómputo y
+# datos).
+*                                   @mcardenas3 @dannywu1101
+
+# Red
+/stages/3-networks/                 @gmonmarr @mcardenas3
+/modules/network-hub/               @gmonmarr @mcardenas3
+/modules/network-spoke/             @gmonmarr @mcardenas3
+/modules/firewall/                  @gmonmarr @mcardenas3
+/modules/dns/                       @gmonmarr @mcardenas3
+/modules/hybrid-connectivity/       @gmonmarr @mcardenas3
+/modules/cloud-armor/               @gmonmarr @mcardenas3
+/modules/internal-lb/               @gmonmarr @mcardenas3
+
+# Seguridad
+/stages/0-bootstrap/                @dannywu1101 @mcardenas3
+/stages/1-org/                      @dannywu1101 @mcardenas3
+/stages/2-security/                 @dannywu1101 @mcardenas3
+/modules/kms/                       @dannywu1101 @mcardenas3
+/modules/binary-authorization/      @dannywu1101 @mcardenas3
+/modules/vpc-sc/                    @dannywu1101 @mcardenas3
+/modules/iam/                       @dannywu1101 @mcardenas3
+/modules/org-policies/              @dannywu1101 @mcardenas3
+
+# Plataforma: pipeline (workflows, acciones y este mismo archivo). Ya lo cubre
+# "*"; se deja explícito porque cambiarlo cambia quién aprueba y qué se aplica.
+/.github/                           @mcardenas3 @dannywu1101

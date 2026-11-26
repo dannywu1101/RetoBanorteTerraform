@@ -1,0 +1,90 @@
+# Políticas como código en cada pull request hacia main.
+# Por cada raíz: terraform plan con la cuenta de SOLO LECTURA, el plan en JSON
+# (terraform show -json) y Conftest con las reglas de policies/. Si una regla
+# se viola, el job falla y el PR queda en rojo.
+#
+# Es un workflow aparte del CI a propósito: el job plan del CI espera a
+# verificar (checkov), y si checkov rechaza el cambio, Conftest no correría.
+# Así los dos controles son independientes y los dos dejan evidencia.
+# Detalle: docs/runbooks/politicas-como-codigo.md.
+name: Políticas
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: politicas-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+env:
+  TF_VERSION: "1.16.5"
+  TF_IN_AUTOMATION: "true"
+  TF_INPUT: "false"
+
+jobs:
+  conftest:
+    if: vars.PIPELINE_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      id-token: write # Workload Identity
+    strategy:
+      fail-fast: false
+      matrix:
+        root: ${{ fromJSON(vars.TF_ROOTS || '["shared","dev"]') }}
+    # Las mismas variables que el job plan de ci.yml.
+    env:
+      TF_VAR_hub_project_id: ${{ vars.GCP_PROJECT_ID }}
+      TF_VAR_project_id: ${{ vars.GCP_PROJECT_ID }}
+      TF_VAR_cost_center: ${{ vars.COST_CENTER }}
+      TF_VAR_state_bucket: ${{ vars.TF_STATE_BUCKET }}
+      TF_VAR_notification_email: ${{ vars.NOTIFICATION_EMAIL }}
+      TF_VAR_sql_name_suffix: ${{ vars.PROD_SQL_NAME_SUFFIX }}
+      TF_VAR_dns_endpoint_external_access: ${{ vars.PROD_DNS_ENDPOINT || 'false' }}
+      TF_VAR_backup_dr_enabled: ${{ vars.PROD_BACKUP_DR || 'false' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: ./.github/actions/setup-conftest
+
+      - uses: ./.github/actions/terraform-init
+        with:
+          root: ${{ matrix.root }}
+          service_account: ${{ vars.GCP_PLAN_SA }}
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          state_bucket: ${{ vars.TF_STATE_BUCKET }}
+          terraform_version: ${{ env.TF_VERSION }}
+
+      # -lock=false: la cuenta de plan solo puede leer el estado. El plan y su
+      # JSON se quedan en el runner (traen valores del estado): no se suben
+      # como artefacto.
+      - name: terraform plan
+        run: terraform -chdir="$ROOT_DIR" plan -lock=false -no-color -out="$RUNNER_TEMP/plan.tfplan"
+
+      - name: Plan en JSON
+        run: terraform -chdir="$ROOT_DIR" show -json "$RUNNER_TEMP/plan.tfplan" > "$RUNNER_TEMP/plan.json"
+
+      # Los mensajes solo llevan la dirección del recurso y el nombre de la regla.
+      - name: Conftest (policies/)
+        env:
+          ROOT: ${{ matrix.root }}
+        run: |
+          set -o pipefail
+          cd "$RUNNER_TEMP"
+          if conftest test --no-color -p "$GITHUB_WORKSPACE/policies" plan.json | tee conftest.txt; then
+            estado="pasa"
+          else
+            estado="RECHAZADO"
+          fi
+          {
+            echo "### Conftest · \`$ROOT\` · $estado"
+            echo '```'
+            cat conftest.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          [ "$estado" = "pasa" ]

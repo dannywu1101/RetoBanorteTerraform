@@ -44,6 +44,9 @@ jobs:
       - name: Instalar checkov
         run: pip install "checkov==3.4.3"
 
+      # Para las pruebas de las reglas de policies/ (conftest verify).
+      - uses: ./.github/actions/setup-conftest
+
       # verificar.sh inicializa ~16 carpetas; con caché el proveedor de Google
       # se descarga una sola vez.
       - name: Caché de proveedores de Terraform

@@ -1,0 +1,46 @@
+# EJEMPLO SINTÉTICO: fragmento inventado de "terraform plan" para la demo del
+# servidor LLM privado (scripts/llm-explicar-plan.sh). No viene de ningún plan
+# real: nombres, rangos y proyecto son ficticios.
+
+Terraform will perform the following actions:
+
+  # module.demo.google_compute_firewall.allow_admin will be created
+  + resource "google_compute_firewall" "allow_admin" {
+      + direction     = "INGRESS"
+      + name          = "ejemplo-allow-admin"
+      + network       = "ejemplo-vpc"
+      + priority      = 900
+      + project       = "proyecto-ejemplo"
+      + source_ranges = [
+          + "0.0.0.0/0",
+        ]
+
+      + allow {
+          + ports    = [
+              + "22",
+              + "3389",
+            ]
+          + protocol = "tcp"
+        }
+    }
+
+  # module.demo.google_sql_database_instance.main will be updated in-place
+  ~ resource "google_sql_database_instance" "main" {
+        name = "ejemplo-sql"
+      ~ settings {
+          ~ ip_configuration {
+              ~ ipv4_enabled = false -> true
+            }
+          ~ backup_configuration {
+              ~ point_in_time_recovery_enabled = true -> false
+            }
+        }
+    }
+
+  # module.demo.google_storage_bucket.reportes must be replaced
+-/+ resource "google_storage_bucket" "reportes" {
+      ~ location = "US-CENTRAL1" -> "US" # forces replacement
+        name     = "ejemplo-reportes"
+    }
+
+Plan: 2 to add, 1 to change, 1 to destroy.
