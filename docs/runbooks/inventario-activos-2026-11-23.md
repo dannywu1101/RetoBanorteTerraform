@@ -152,7 +152,7 @@ estado siguen 15 de agentes de Google y el rol `owner` de una persona.
 "Cero sin administrar" vale para lo que el script compara. Lo de la sección
 "Lo que no se pudo comparar" sigue igual, y producción sigue sin medirse.
 
-## Actualización del 26-27 nov: lo de Google va aparte
+## Actualización del 26 nov: lo de Google va aparte
 
 El inventario con prod del 26 nov (`evidencia-2026-11-26/inventario-activos-con-prod.txt`)
 dio 45 "sin administrar" (19 activos y 26 objetos de Kubernetes), y ninguno
