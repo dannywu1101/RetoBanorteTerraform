@@ -34,7 +34,7 @@ flowchart TB
 
   subgraph sandbox["Proyecto sandbox de GCP · sin organización (ADR 0004 y 0021)"]
     direction TB
-    s0["0-bootstrap · aplicado en local, permanente (ADR 0006)<br/>bucket de estado con CMEK · cuentas plan, apply, build y deploy sin llaves<br/>Workload Identity Federation limitada al repo y a main"]
+    s0["0-bootstrap · aplicado en local, permanente (ADR 0006)<br/>bucket de estado con CMEK · cuentas plan, apply, build y deploy sin llaves<br/>Workload Identity Federation limitada al repo<br/>apply, build y deploy solo desde main y por apply_actors · plan también desde PR"]
     s2["2-security · desplegado<br/>Cloud KMS: llaves por entorno y región, rotación 90 días<br/>Secret Manager · Binary Authorization · Artifact Registry"]
     s6["6-observability · desplegado (ADR 0010)<br/>bucket de logs con CMEK · sink · alertas de auditoría · tablero"]
     s3["3-networks<br/>shared y dev desplegados · qa y prod bajo demanda"]
@@ -65,7 +65,7 @@ Estado por entorno (hoy, 26 nov 2026):
 | Entorno | Red (`3-networks`) | Cómputo y datos (`5-workloads`) | En `TF_ROOTS` |
 |---|---|---|---|
 | shared (hub) | Desplegada | — | Sí |
-| dev | Desplegada | Desplegado (GKE y Cloud SQL). LLM, Redis, Cloud Run y balanceador interno **apagados** | Sí |
+| dev | Desplegada | Desplegado. El clúster GKE se destruyó el 25 nov para liberar cuota de SSD y lo recreó el Apply del merge del PR #131 (corrida 45746566948, 26 nov 03:04 UTC, "2 added"). Cloud SQL de dev, intacto. LLM, Redis, Cloud Run y balanceador interno **apagados** | Sí |
 | qa | **Bajo demanda**: se levantó el 23 y el 24 nov y se destruyó | **Solo código** (`stages/5-workloads/envs/qa`, nunca aplicado) | No |
 | prod | **Bajo demanda**: destruida; quedan 3 restos de Private Service Access | **Bajo demanda**: levantado por el pipeline el 25 nov y destruido el 26 nov | No |
 
@@ -286,8 +286,10 @@ Notas:
 - **Las mediciones usaron 1 aprobación autoaprobada** (`PROD_MIN_APPROVALS=1`,
   `PROD_ALLOW_SELF_APPROVAL=true`). El flujo con 4 aprobaciones de personas
   distintas a quien lanza no se ha probado.
-- **Las cuentas de GCP solo aceptan tokens de `main`** disparados por los
-  usuarios de `apply_actors` (Workload Identity, `0-bootstrap`).
+- **Las cuentas de apply, build y deploy solo aceptan tokens de `main`**
+  disparados por los usuarios de `apply_actors` (`stages/0-bootstrap/wif.tf`).
+  La de plan, que solo lee, la puede usar cualquier workflow del repositorio,
+  incluidos los pull requests y el drift.
 - `0-bootstrap`, `1-org` y `4-projects` no están en el Apply.
 
 ### 4.2 Aplicación: Build
