@@ -15,9 +15,34 @@ override_data {
   values = { secret_data = "clave-real-de-prueba-1234567890" }
 }
 
+# Con la simulación encendida, las VMs leen la llave de dev (2-security) y la
+# cuenta de apply (0-bootstrap) del estado remoto; aquí se simulan.
+override_data {
+  target = data.terraform_remote_state.security
+  values = {
+    outputs = {
+      kms_keys = {
+        dev-usc1 = {
+          gke = "projects/bnt-sandbox-test/locations/us-central1/keyRings/bnt-dev-sec-usc1-kr/cryptoKeys/gke"
+        }
+      }
+    }
+  }
+}
+
+override_data {
+  target = data.terraform_remote_state.bootstrap
+  values = {
+    outputs = {
+      apply_service_account = "bnt-common-tf-apply@bnt-sandbox-test.iam.gserviceaccount.com"
+    }
+  }
+}
+
 variables {
   hub_project_id = "bnt-sandbox-test"
   cost_center    = "test"
+  state_bucket   = "bnt-common-tfstate-test"
 }
 
 run "sin_vpn_por_defecto" {
@@ -173,4 +198,142 @@ run "simulacion_registra_consultas_dns" {
     condition     = one(google_dns_policy.sim[0].networks[*].network_url) == google_compute_network.sim[0].id
     error_message = "La política de DNS debe estar ligada a la VPC simulada."
   }
+}
+
+# --- Hosts de la oficina simulada (DNS en 192.168.0.53 y host de prueba) ---
+
+run "hosts_oficina_apagados_por_defecto" {
+  command = plan
+
+  # Explícito: un PR de prueba puede encender la simulación un rato.
+  variables {
+    enable_onprem_simulation = false
+  }
+
+  assert {
+    condition     = length(google_compute_instance.sim) == 0 && length(google_service_account.sim_vm) == 0
+    error_message = "Sin simulación no debe existir ninguna VM ni cuenta de la oficina simulada."
+  }
+
+  assert {
+    condition     = length(data.terraform_remote_state.security) == 0 && length(data.terraform_remote_state.bootstrap) == 0
+    error_message = "Sin simulación no se debe leer ningún estado remoto nuevo."
+  }
+
+  assert {
+    condition     = local.effective_dns_domain == null && length(local.effective_dns_servers) == 0 && output.onprem_dns_domain == null
+    error_message = "Sin simulación el hub no debe reenviar ningún dominio."
+  }
+}
+
+run "hosts_oficina_encendidos" {
+  command = plan
+
+  variables {
+    enable_onprem_simulation = true
+  }
+
+  assert {
+    condition     = length(google_compute_instance.sim) == 2 && google_compute_instance.sim["dns"].name == "bnt-sim-onprem-dns" && google_compute_instance.sim["host"].name == "bnt-sim-onprem-host"
+    error_message = "Deben crearse exactamente el DNS y el host de prueba con la convención de nombres."
+  }
+
+  assert {
+    condition     = google_compute_instance.sim["dns"].network_interface[0].network_ip == "192.168.0.53" && google_compute_instance.sim["host"].network_interface[0].network_ip == "192.168.0.10"
+    error_message = "El DNS debe tener la IP 192.168.0.53 y el host la 192.168.0.10."
+  }
+
+  assert {
+    condition     = alltrue([for i in google_compute_instance.sim : length(i.network_interface[0].access_config) == 0])
+    error_message = "Ninguna VM puede tener IP pública."
+  }
+
+  assert {
+    condition     = alltrue([for i in google_compute_instance.sim : i.shielded_instance_config[0].enable_secure_boot && i.shielded_instance_config[0].enable_vtpm && i.shielded_instance_config[0].enable_integrity_monitoring])
+    error_message = "Las VMs deben ser Shielded VM."
+  }
+
+  assert {
+    condition     = alltrue([for i in google_compute_instance.sim : i.boot_disk[0].initialize_params[0].type == "pd-standard" && i.boot_disk[0].initialize_params[0].size == 10])
+    error_message = "El disco debe ser pd-standard de 10 GB (el SSD del sandbox está casi lleno)."
+  }
+
+  assert {
+    condition     = alltrue([for i in google_compute_instance.sim : endswith(i.boot_disk[0].kms_key_self_link, "/cryptoKeys/gke")])
+    error_message = "El disco debe cifrarse con CMEK (llave gke de dev)."
+  }
+
+  assert {
+    condition     = alltrue([for i in google_compute_instance.sim : i.machine_type == "e2-micro" && i.metadata["enable-oslogin"] == "TRUE" && i.metadata["block-project-ssh-keys"] == "TRUE" && i.metadata["serial-port-enable"] == "FALSE"])
+    error_message = "Deben ser e2-micro con OS Login, sin llaves SSH de proyecto y sin consola serie interactiva."
+  }
+
+  assert {
+    condition     = alltrue([for i in google_compute_instance.sim : alltrue([for k in ["env", "app", "owner", "cost_center", "managed_by"] : contains(keys(i.labels), k)]) && i.labels["env"] == "sim" && i.labels["managed_by"] == "terraform"])
+    error_message = "Las VMs deben llevar las 5 etiquetas obligatorias, con env = sim."
+  }
+
+  assert {
+    condition     = length(google_service_account.sim_vm) == 1 && google_service_account.sim_vm[0].account_id == "bnt-sim-onprem-vm" && length(google_service_account_iam_member.sim_apply_act_as) == 1
+    error_message = "Debe existir una cuenta propia, y la de apply debe poder actuar como ella."
+  }
+
+  assert {
+    condition     = strcontains(google_compute_instance.sim["dns"].metadata_startup_script, "DNS-OFICINA") && strcontains(google_compute_instance.sim["host"].metadata_startup_script, "HOST-OFICINA")
+    error_message = "Los scripts de arranque deben instalar los servidores con sus marcadores de registro."
+  }
+}
+
+run "hub_reenvia_la_zona_simulada_solo_con_simulacion" {
+  command = plan
+
+  variables {
+    enable_onprem_simulation = true
+  }
+
+  assert {
+    condition     = local.effective_dns_domain == "oficina.bnt.internal." && local.effective_dns_servers == tolist(["192.168.0.53"])
+    error_message = "Con la simulación el hub debe reenviar oficina.bnt.internal. a 192.168.0.53."
+  }
+
+  assert {
+    condition     = output.onprem_dns_domain == "oficina.bnt.internal."
+    error_message = "La salida onprem_dns_domain debe dar el dominio efectivo para que dev cree su zona de peering."
+  }
+}
+
+run "dominio_real_tiene_prioridad_sobre_el_simulado" {
+  command = plan
+
+  variables {
+    enable_onprem_simulation = true
+    onprem_dns_domain        = "banorte.onprem."
+    onprem_dns_servers       = ["192.168.0.99"]
+  }
+
+  assert {
+    condition     = local.effective_dns_domain == "banorte.onprem." && local.effective_dns_servers == tolist(["192.168.0.99"])
+    error_message = "Un dominio definido a mano no debe pisarse con el simulado."
+  }
+}
+
+run "falla_simulacion_sin_state_bucket" {
+  command = plan
+
+  variables {
+    enable_onprem_simulation = true
+    state_bucket             = null
+  }
+
+  expect_failures = [var.state_bucket]
+}
+
+run "falla_dominio_simulado_sin_punto_final" {
+  command = plan
+
+  variables {
+    sim_dns_domain = "oficina.bnt.internal"
+  }
+
+  expect_failures = [var.sim_dns_domain]
 }

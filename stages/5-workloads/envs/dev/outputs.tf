@@ -72,3 +72,8 @@ output "ilb_ip" {
   description = "IP privada del balanceador interno, puerto 80 (null si está apagado)."
   value       = one(module.ilb[*].ip_address)
 }
+
+output "onprem_probe_instance" {
+  description = "Nombre de la VM sonda hacia la oficina simulada (null si está apagada). Su resultado se lee en la consola serie (PRUEBA-ONPREM)."
+  value       = one(google_compute_instance.onprem_probe[*].name)
+}

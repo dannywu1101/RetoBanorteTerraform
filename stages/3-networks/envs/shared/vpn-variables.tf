@@ -58,3 +58,33 @@ variable "sim_subnet_cidr" {
     error_message = "sim_subnet_cidr debe estar dentro de 192.168.0.0/16."
   }
 }
+
+# --- Hosts de la oficina simulada (onprem-sim-hosts.tf) ---
+
+variable "state_bucket" {
+  description = "Bucket de estado remoto (0-bootstrap). Solo se lee con enable_onprem_simulation = true, para tomar la llave de dev y la cuenta de apply."
+  type        = string
+  default     = null
+
+  validation {
+    condition     = !var.enable_onprem_simulation || var.state_bucket != null
+    error_message = "Con enable_onprem_simulation = true hace falta state_bucket: las VMs de la oficina simulada leen la llave KMS de 2-security y la cuenta de apply de 0-bootstrap."
+  }
+}
+
+variable "sim_dns_domain" {
+  description = "Zona que sirve el DNS simulado (192.168.0.53), con punto final. Con la simulación encendida y sin onprem_dns_domain, el hub la reenvía a ese servidor."
+  type        = string
+  default     = "oficina.bnt.internal."
+
+  validation {
+    condition     = can(regex("^([a-z0-9-]+\\.)+$", var.sim_dns_domain))
+    error_message = "sim_dns_domain debe ser un FQDN en minúsculas que termine en punto, p. ej. 'oficina.bnt.internal.'."
+  }
+}
+
+variable "sim_machine_type" {
+  description = "Tipo de máquina de las VMs de la oficina simulada (DNS y host de prueba). Cada una cuenta contra la cuota de CPU del sandbox."
+  type        = string
+  default     = "e2-micro"
+}
