@@ -1,6 +1,7 @@
 # ADR 0014 — GitOps para prod: el clúster jala sus manifiestos con Config Sync
 
 - **Estado:** aceptada por el equipo; **probada contra un clúster real de prod** (23 nov 2026): Config Sync aplicó el paquete y una imagen sin firma fue bloqueada. Aplicada con Terraform local; falta hacerlo por el pipeline con sus aprobaciones. Pendiente del visto bueno de Banorte.
+- **Actualización (26 nov 2026):** promovida **por el pipeline** con aprobación (PR #125, issue #128): paquete aplicado e imagen sin firma bloqueada; cambio de digest (PR #129) convergió en 37 s. Ver `docs/runbooks/levantamiento-prod-2026-11-25.md`. Falta la ruta con 2 aprobaciones de personas distintas.
 - **Fecha:** 2026-11-22
 
 ## Contexto

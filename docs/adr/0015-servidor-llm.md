@@ -1,6 +1,7 @@
 # ADR 0015 — Servidor de modelos de lenguaje (LLM) privado en dev
 
 - **Estado:** aceptada para dev; probada en el sandbox el 23 nov y **apagada** después (`llm_server_enabled = false`) para no gastar.
+- **Actualización (26 nov 2026):** con token (PR #122, arreglo de nginx #146) se encendió y probó contra la VM real: 401 sin token y con token falso, responde con token a 5.4 tokens/s, listo 5 min 30 s tras el merge; apagado otra vez (PR #147). Ver `docs/runbooks/prueba-llm-token-2026-11-26.md`.
 - **Fecha:** 2026-11-23
 
 ## Contexto

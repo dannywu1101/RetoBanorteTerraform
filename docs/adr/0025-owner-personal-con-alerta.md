@@ -1,6 +1,7 @@
 # ADR 0025 — El rol `owner` de una persona se queda, con una alerta cada vez que se usa
 
 - **Estado:** aceptada por el equipo el 25 de noviembre de 2026; sin respuesta de Banorte. La alerta está en código (`stages/6-observability/owner-alert.tf`) y **no está aplicada** hasta que se fusione el PR y corra el workflow Apply.
+- **Actualización (26 nov 2026):** aplicada por el pipeline (merge del PR #119) y **probada**: mandó correo el 25 nov a las 23:12 UTC por un cambio hecho a mano en dev (escalar `demo`).
 - **Fecha:** 2026-11-25
 
 ## Contexto

@@ -15,7 +15,7 @@ Foundation Benchmark v2.0.0 contra el código de Terraform.
 - Esos pull requests **se fusionaron el 25 de noviembre de 2026**. No se
   comprobó en GCP que estén aplicados (el #88 va en `0-bootstrap`, en local).
 - En `main` quedan **6 controles en "no cumple"**: 1.5, 1.6, 1.8, 2.2, 2.3 y
-  4.11. El PR #121 (sin fusionar al escribir) cierra 1.6 y 1.8 en el código;
+  4.11. El PR #121 (sin fusionar al escribir; fusionado el 25 nov 2026, falta aplicar `0-bootstrap` en local) cierra 1.6 y 1.8 en el código;
   tras fusionarlo quedan 4.
 
 Límites de todo lo que sigue:

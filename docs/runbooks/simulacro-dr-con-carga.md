@@ -1,6 +1,8 @@
 # Runbook — simulacro de DR con carga
 
-> **NUNCA EJECUTADO.** Escrito el 24 de noviembre de 2026. Las herramientas
+> **Ejecutado el 26 de noviembre de 2026** (resultado y limitaciones en `levantamiento-prod-2026-11-25.md`: RTO de la app 87.7 s, de los datos 93.6 s, 9.73 % de fallidas, **RPO no válido**). Lo que sigue es el procedimiento tal como se escribió.
+>
+> Escrito el 24 de noviembre de 2026. Las herramientas
 > (`app/drill/`, `scripts/simulacro-*`) se probaron **solo en local**: el
 > escritor contra un PostgreSQL local, el generador de tráfico contra un
 > servidor HTTP local y el script de medición con datos ficticios. Nada se
