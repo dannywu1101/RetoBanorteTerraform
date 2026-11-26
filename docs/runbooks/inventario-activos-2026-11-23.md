@@ -152,6 +152,44 @@ estado siguen 15 de agentes de Google y el rol `owner` de una persona.
 "Cero sin administrar" vale para lo que el script compara. Lo de la sección
 "Lo que no se pudo comparar" sigue igual, y producción sigue sin medirse.
 
+## Actualización del 26 nov: lo de Google va aparte
+
+El inventario con prod del 26 nov (`evidencia-2026-11-26/inventario-activos-con-prod.txt`)
+dio 45 "sin administrar" (19 activos y 26 objetos de Kubernetes), y ninguno
+estaba hecho a mano. El script ya no los esconde: los clasifica.
+
+- **Nuevo grupo de activos `de_google (administrado por Google)`**, que no
+  cuenta en el total "Sin administrar". Entran las llaves de cuenta de servicio
+  con `keyType` `SYSTEM_MANAGED`, que se leen con una consulta más
+  (`search-all-resources --asset-types=iam.googleapis.com/ServiceAccountKey --read-mask=name,assetType,versionedResources`).
+  También entran las funciones de fleet `authorizer`, `fleetobservability` y
+  `metering` de una membresía que está en el estado. Una llave `USER_MANAGED`,
+  o una cuyo tipo no se pudo leer, sigue contando como sin administrar
+  (regla 2: ninguna llave de cuenta de servicio).
+- **Arreglos de coincidencia:** las 8 métricas de logs de `6-observability`
+  no coincidían porque el estado guarda solo el nombre (`bnt-audit-...`) y el
+  índice usa `projects/<proyecto>/metrics/<nombre>`. La función
+  `configmanagement` de la membresía viene de `google_gke_hub_feature_membership`,
+  cuyo id tampoco es el del índice. Las dos ahora cuentan como administradas.
+- **Kubernetes:** los 19 objetos que instala GKE al activar Config Sync (gestor
+  `ConfigSync-applyset` o `configsync.gke.io/reconciler-manager`) y los de las
+  funciones de fleet y de GKE (`ConfigSync/config-sync`, `metering`, el
+  ClusterRoleBinding `configmanagement`, el APIService `v1beta1.metrics.k8s.io`)
+  pasan a `de_google`. Las solicitudes de certificado `node-csr-*` del kubelet
+  pasan a `derivado`. Se reconocen por **tipo y nombre exactos**, solo si son
+  de clúster y no los creó una herramienta de usuario (kubectl, helm...). Un
+  objeto nuevo de Config Sync sale como sin administrar hasta que se agregue a
+  la lista. Un objeto del paquete de GitOps que no está en el repo sigue sin
+  administrar.
+- La entrada vieja del índice (grupo de nodos de un clúster borrado) ya iba en
+  `indice_viejo` y no era parte de los 45.
+- Al final, además de "Sin administrar", se imprime una línea "Administrado
+  por Google" con la cuenta de cada categoría.
+
+Estas reglas salen de la evidencia del 26 nov y de las pruebas de
+`scripts/test_inventario_activos.py`. Con prod arriba no se han vuelto a
+medir.
+
 ## Cómo repetirlo
 
 ```bash

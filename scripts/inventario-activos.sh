@@ -27,6 +27,12 @@
 # De Kubernetes solo se guardan kind, apiVersion y metadata: nunca los datos de
 # los Secret ni de los ConfigMap.
 #
+# Lo que administra Google y no una persona va a un grupo aparte, "de_google
+# (administrado por Google)", y no cuenta en el total "Sin administrar": llaves
+# de cuenta de servicio SYSTEM_MANAGED (por su keyType), funciones de fleet que
+# Google activa en una membresía administrada y los objetos que instala GKE al
+# activar Config Sync. Una llave USER_MANAGED sigue contando como sin administrar.
+#
 # Límites conocidos (detalle en docs/runbooks/inventario-activos-2026-11-23.md):
 #   - El índice de Asset Inventory puede tardar horas en reflejar un borrado.
 #   - No compara las condiciones de IAM, los peerings, Cloud NAT ni quién
@@ -110,6 +116,13 @@ echo "== Cloud Asset Inventory"
 if ! gcloud asset search-all-resources --scope="projects/$PROYECTO" --format=json \
   > "$DATOS/activos.json" 2> "$DATOS/err.txt"; then
   error "falló la consulta a Asset Inventory (¿API cloudasset habilitada?)"; ocultar < "$DATOS/err.txt" >&2; exit 1
+fi
+# Tipo de cada llave de cuenta de servicio (keyType): search-all-resources no lo
+# trae sin la máscara. Solo metadatos de la llave, nunca su material.
+if ! gcloud asset search-all-resources --scope="projects/$PROYECTO" \
+  --asset-types=iam.googleapis.com/ServiceAccountKey --read-mask=name,assetType,versionedResources \
+  --format=json > "$DATOS/llaves.json" 2> "$DATOS/err.txt"; then
+  error "falló la consulta del tipo de las llaves de cuenta de servicio"; ocultar < "$DATOS/err.txt" >&2; exit 1
 fi
 if ! gcloud projects get-iam-policy "$PROYECTO" --format=json > "$DATOS/iam.json" 2> "$DATOS/err.txt"; then
   error "no se pudo leer la política IAM del proyecto"; ocultar < "$DATOS/err.txt" >&2; exit 1
