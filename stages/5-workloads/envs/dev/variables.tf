@@ -89,7 +89,7 @@ variable "llm_machine_type" {
 variable "redis_enabled" {
   description = "Crea la instancia de Redis (Memorystore) de dev. false la borra."
   type        = bool
-  default     = true # TEMPORAL: ensayo del video (27 nov 2026); lo apaga el PR siguiente
+  default     = false
 }
 
 # Cloud Run. null = apagado. El digest sale del resumen del workflow Build.
@@ -98,7 +98,7 @@ variable "redis_enabled" {
 variable "run_image_digest" {
   description = "Digest (sha256:...) de la imagen demo firmada que corre en Cloud Run. null = no se crea el servicio."
   type        = string
-  default     = "sha256:f0ea5fbab72aee5a4222edb79f56c233251171af3b8fc244f91ff7f8503df09e" # TEMPORAL: ensayo del video
+  default     = null
 
   validation {
     condition     = var.run_image_digest == null || can(regex("^sha256:[0-9a-f]{64}$", var.run_image_digest))
@@ -110,7 +110,7 @@ variable "run_image_digest" {
 variable "ilb_enabled" {
   description = "Crea el balanceador interno de dev delante de Cloud Run. Exige run_image_digest. false lo borra."
   type        = bool
-  default     = true # TEMPORAL: ensayo del video
+  default     = false
 
   validation {
     condition     = !var.ilb_enabled || var.run_image_digest != null
