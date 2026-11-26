@@ -48,7 +48,7 @@
 #
 # Qué crea en el clúster: el espacio "app" y la cuenta de Kubernetes app/app
 # (Workload Identity -> bnt-dev-app, la cuenta de la app que puede leer el token), si no
-# existen; y un pod temporal que se borra al terminar. No toca Terraform.
+# existen (no se borran al terminar); y un pod temporal que sí se borra. No toca Terraform.
 #
 # Qué imprime: la respuesta del modelo y sus tiempos. No imprime el ID del
 # proyecto, el nombre del contexto, correos ni el token.
@@ -67,7 +67,7 @@ PUERTO=11434
 MAX_BYTES=8000
 
 uso() {
-  sed -n '2,53p' "$0" >&2
+  sed -n '2,54p' "$0" >&2
   exit 2
 }
 
@@ -206,13 +206,18 @@ echo "== Preparando el pod temporal $pod en dev"
 
 # Espacio y cuenta app/app con Workload Identity (el permiso
 # iam.workloadIdentityUser ya lo da Terraform, stages/5-workloads/envs/dev/main.tf).
-# Si ya existen (p. ej. los creó el simulacro), apply no cambia nada.
-"${kc[@]}" apply -f - >/dev/null <<YAML
-apiVersion: v1
-kind: Namespace
-metadata:
-  name: $ESPACIO
----
+# Solo se crean si faltan: el espacio lo crea también el Build (app/demo) y la
+# cuenta el simulacro, cada uno con sus etiquetas; un apply aquí se las quitaría.
+# Si la cuenta ya existe, se comprueba que apunte a bnt-dev-app (sin imprimirla).
+if ! "${kc[@]}" get namespace "$ESPACIO" >/dev/null 2>&1; then
+  "${kc[@]}" create namespace "$ESPACIO" >/dev/null
+fi
+if "${kc[@]}" -n "$ESPACIO" get serviceaccount "$KSA" >/dev/null 2>&1; then
+  anotada="$("${kc[@]}" -n "$ESPACIO" get serviceaccount "$KSA" \
+    -o jsonpath='{.metadata.annotations.iam\.gke\.io/gcp-service-account}')"
+  [ "$anotada" = "$cuenta_app" ] || error "la cuenta $ESPACIO/$KSA existe pero no apunta a la cuenta de la app de dev"
+else
+  "${kc[@]}" apply -f - >/dev/null <<YAML
 apiVersion: v1
 kind: ServiceAccount
 metadata:
@@ -222,6 +227,7 @@ metadata:
     iam.gke.io/gcp-service-account: $cuenta_app
 automountServiceAccountToken: false
 YAML
+fi
 
 # Mismos controles que drill-traffic (app/drill/k8s/drill.yaml): usuario sin
 # privilegios, raíz de solo lectura, sin capacidades. Duerme hasta que el
