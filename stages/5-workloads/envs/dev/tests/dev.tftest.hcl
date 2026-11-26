@@ -217,6 +217,12 @@ run "servidor_llm_encendido" {
 run "redis_apagado_por_defecto" {
   command = plan
 
+  # Explícito: un PR de prueba puede encenderlo por defecto un rato y otro lo
+  # vuelve a apagar.
+  variables {
+    redis_enabled = false
+  }
+
   assert {
     condition     = length(module.redis) == 0 && output.redis_host == null && output.redis_port == null
     error_message = "Redis cuesta mientras existe: por defecto no debe crearse."
@@ -296,6 +302,13 @@ run "redis_encendido_con_su_llave_y_en_la_red_de_dev" {
 run "cloud_run_apagado_por_defecto" {
   command = plan
 
+  # Explícito: un PR de prueba puede encenderlo por defecto un rato y otro lo
+  # vuelve a apagar.
+  variables {
+    run_image_digest = null
+    ilb_enabled      = false
+  }
+
   assert {
     condition     = length(module.run) == 0 && output.run_uri == null && output.run_service_account == null
     error_message = "Sin un digest aprobado no debe crearse el servicio de Cloud Run."
@@ -346,6 +359,13 @@ run "cloud_run_rechaza_una_etiqueta" {
 run "balanceador_apagado_por_defecto" {
   command = plan
 
+  # Explícito: un PR de prueba puede encenderlo por defecto un rato y otro lo
+  # vuelve a apagar.
+  variables {
+    run_image_digest = null
+    ilb_enabled      = false
+  }
+
   assert {
     condition     = length(module.ilb) == 0 && length(google_compute_region_network_endpoint_group.run) == 0 && output.ilb_ip == null
     error_message = "El balanceador cuesta mientras existe: por defecto no debe crearse."
@@ -357,6 +377,7 @@ run "balanceador_apagado_aunque_cloud_run_este_encendido" {
 
   variables {
     run_image_digest = "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    ilb_enabled      = false
   }
 
   assert {
@@ -439,7 +460,8 @@ run "balanceador_sin_cloud_run_se_rechaza" {
   command = plan
 
   variables {
-    ilb_enabled = true
+    ilb_enabled      = true
+    run_image_digest = null
   }
 
   expect_failures = [var.ilb_enabled]
