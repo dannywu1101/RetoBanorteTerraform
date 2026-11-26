@@ -9,19 +9,27 @@ Lo llama scripts/inventario-activos.sh, que junta los datos. Lee de una carpeta:
   firewall.json       gcloud compute network-firewall-policies list --format=json
   rutas.json          gcloud compute routes list --format=json
   clusters.json       gcloud container clusters list --format=json
+  llaves.json         gcloud asset search-all-resources --asset-types=iam.googleapis.com/ServiceAccountKey
+                      --read-mask=name,assetType,versionedResources --format=json (trae keyType)
   k8s/<clúster>/*.json  kubectl get <tipo> -A -o json, ya recortado (ver abajo)
   estado/*.json       terraform state pull, un archivo por raíz
 
 Los archivos opcionales que falten se informan como "no comparado".
 
-Clasifica cada activo en cinco grupos:
+Clasifica cada activo en seis grupos:
 
   administrado     coincide con un recurso del estado
   kubernetes       objeto dentro de un clúster (no lo administra Terraform)
+  de_google        administrado por Google, no por una persona: llaves de cuenta
+                   de servicio SYSTEM_MANAGED (según el keyType de llaves.json) y
+                   las funciones de fleet que Google activa en una membresía
+                   administrada (authorizer, fleetobservability, metering)
   derivado         lo crea Google o el pipeline a partir de algo administrado
   indice_viejo     el inventario lo lista, pero su clúster ya no existe: el
                    índice de Asset Inventory tarda horas en reflejar un borrado
-  no_administrado  ninguno de los anteriores: es lo que hay que revisar
+  no_administrado  ninguno de los anteriores: es lo que hay que revisar. Una
+                   llave USER_MANAGED, o sin tipo conocido, siempre cae aquí
+                   (regla 2 de CLAUDE.md: ninguna llave de cuenta de servicio)
 
 Aparte compara, con las mismas cuatro clases (administrado, de Google,
 derivado, sin administrar):
@@ -31,7 +39,13 @@ derivado, sin administrar):
   - las reglas y asociaciones de las políticas de firewall de red contra el
     estado, por política y prioridad;
   - los objetos de Kubernetes contra los manifiestos del repo (app/demo/k8s,
-    que también es el paquete de GitOps).
+    que también es el paquete de GitOps). Lo que instala GKE al activar
+    Config Sync y las funciones de fleet se reconoce por tipo y nombre exactos
+    (OBJETOS_DE_CONFIG_SYNC, OBJETOS_DE_FLEET_Y_GKE), y solo si no lo creó una
+    herramienta de usuario (kubectl, helm...).
+
+El total "Sin administrar" solo suma lo no_administrado; lo de Google se
+imprime aparte, en su propia línea.
 
 Nunca imprime el ID ni el número del proyecto: los sustituye por <proyecto>.
 Tampoco imprime los miembros de los permisos, solo su rol y su clase.
@@ -120,6 +134,48 @@ GRUPOS_DEL_SISTEMA = re.compile(r"(\.gke\.io|\.googleapis\.com|cloud\.google\.co
 TIPOS_DERIVADOS_K8S = ("IPAddress", "ServiceCIDR", "CiliumIdentity", "CiliumEndpoint", "CiliumNode", "Node",
                        "CSINode", "Lease")
 AUTOMATICOS_POR_ESPACIO = {("ServiceAccount", "default"), ("ConfigMap", "kube-root-ca.crt")}
+# Objetos de clúster que instala GKE al activar Config Sync en una membresía
+# (vistos en el clúster de prod el 26 nov, gestor ConfigSync-applyset o
+# configsync.gke.io/reconciler-manager). Lista exacta: uno nuevo sale como sin
+# administrar hasta que alguien lo revise y lo agregue.
+OBJETOS_DE_CONFIG_SYNC = frozenset({
+    ("ClusterRole", "configsync.gke.io:ns-reconciler"),
+    ("ClusterRole", "configsync.gke.io:ns-reconciler:cluster-scope"),
+    ("ClusterRole", "configsync.gke.io:root-reconciler"),
+    ("ClusterRole", "resource-group-manager-role"),
+    ("ClusterRoleBinding", "configsync.gke.io:admission-webhook"),
+    ("ClusterRoleBinding", "configsync.gke.io:reconciler-manager"),
+    ("ClusterRoleBinding", "configsync.gke.io:root-reconciler"),
+    ("ClusterRoleBinding", "resource-group-manager-rolebinding"),
+    ("CustomResourceDefinition", "clusters.clusterregistry.k8s.io"),
+    ("CustomResourceDefinition", "clusterselectors.configmanagement.gke.io"),
+    ("CustomResourceDefinition", "hierarchyconfigs.configmanagement.gke.io"),
+    ("CustomResourceDefinition", "namespaceselectors.configmanagement.gke.io"),
+    ("CustomResourceDefinition", "reposyncs.configsync.gke.io"),
+    ("CustomResourceDefinition", "resourcegroups.kpt.dev"),
+    ("CustomResourceDefinition", "rootsyncs.configsync.gke.io"),
+    ("Namespace", "config-management-monitoring"),
+    ("Namespace", "config-management-system"),
+    ("Namespace", "resource-group-system"),
+    ("ValidatingWebhookConfiguration", "admission-webhook.configsync.gke.io"),
+})
+# Objetos de clúster de las funciones de fleet (configmanagement, metering) y
+# el APIService del metrics-server de GKE.
+OBJETOS_DE_FLEET_Y_GKE = frozenset({
+    ("ConfigSync", "config-sync"),
+    ("ClusterRole", "metering"),
+    ("ClusterRoleBinding", "metering"),
+    ("ClusterRoleBinding", "configmanagement"),
+    ("APIService", "v1beta1.metrics.k8s.io"),
+})
+# Gestores con los que GKE instala Config Sync. Empiezan por "configsync", que
+# también cuenta como gestor de usuario (el paquete de GitOps): solo valen para
+# los objetos de OBJETOS_DE_CONFIG_SYNC y OBJETOS_DE_FLEET_Y_GKE.
+GESTORES_DE_INSTALACION_CONFIG_SYNC = ("ConfigSync-applyset", "configsync.gke.io/reconciler-manager")
+
+# Funciones de fleet que Google activa sola en cada membresía (inventario del
+# 26 nov). configmanagement no está: la crea google_gke_hub_feature_membership.
+FUNCIONES_DE_FLEET_DE_GOOGLE = ("authorizer", "fleetobservability", "metering")
 
 
 def nombre_corto(texto: str) -> str:
@@ -155,6 +211,7 @@ class Comparador:
         self.reglas_estado = {}       # (política, prioridad) -> {action, direction, disabled}
         self.asociaciones_estado = set()  # (política, nombre de la asociación)
         self.correo_de_cuenta = {}    # identificador único -> correo de la cuenta
+        self.tipo_de_llave = {}       # llave de cuenta de servicio -> keyType (SYSTEM_MANAGED, USER_MANAGED)
         self._permisos_crudos = []    # (recurso sin normalizar, rol, miembro)
         self.recursos_estado = 0
         self.raices = []
@@ -167,6 +224,13 @@ class Comparador:
                 self.correo_de_cuenta[extra["uniqueId"]] = extra.get("email", "")
         # Las claves se calculan al final: necesitan el mapa de cuentas completo.
         self.permisos_recurso_estado = {(self.clave_recurso(r), rol, m) for r, rol, m in self._permisos_crudos}
+        llaves = os.path.join(carpeta, "llaves.json")
+        if os.path.exists(llaves):
+            for llave in leer(llaves):
+                tipos = {(v.get("resource") or {}).get("keyType") for v in llave.get("versionedResources") or []}
+                tipos.discard(None)
+                if len(tipos) == 1:  # sin dato o con datos contradictorios no se da por buena
+                    self.tipo_de_llave[self.normalizar(llave.get("name", ""))] = tipos.pop()
         clusters = os.path.join(carpeta, "clusters.json")
         self.clusters_vivos = None  # None = no se sabe; no se da nada por viejo
         if os.path.exists(clusters):
@@ -262,6 +326,15 @@ class Comparador:
                     extra = [f"projects/{p}/roles/{attrs.get('role_id')}"]
                 elif tipo == "google_binary_authorization_policy":
                     extra = [f"projects/{p}/policy"]
+                elif tipo == "google_logging_metric":
+                    # El id del estado es solo el nombre; el índice usa projects/<p>/metrics/<nombre>.
+                    extra = [f"projects/{p}/metrics/{attrs.get('name')}"]
+                elif tipo == "google_gke_hub_feature_membership":
+                    # El id del estado (.../features/<f>/membershipId/<m>) no es el del índice.
+                    ubicacion = attrs.get("membership_location") or "global"
+                    membresia = nombre_corto(attrs.get("membership") or "")
+                    extra = [f"projects/{p}/locations/{ubicacion}/memberships/{membresia}"
+                             f"/features/{attrs.get('feature')}"]
                 elif tipo == "google_project_default_service_accounts":
                     # Cuentas por defecto que Terraform mantiene deshabilitadas:
                     # el estado guarda {identificador: correo} de cada una.
@@ -287,6 +360,16 @@ class Comparador:
                     self.asociaciones_estado.add((nombre_corto(attrs.get("firewall_policy", "")),
                                                   attrs.get("name")))
                 self.identificadores.update(e for e in extra if e)
+
+    def motivo_de_google(self, tipo: str, ident: str) -> str | None:
+        """Por qué un activo no administrado lo administra Google y no una persona; None si no."""
+        if tipo == "iam.googleapis.com/ServiceAccountKey" and self.tipo_de_llave.get(ident) == "SYSTEM_MANAGED":
+            return "llave de cuenta de servicio que administra Google (SYSTEM_MANAGED)"
+        if tipo == "gkehub.googleapis.com/MembershipFeature":
+            membresia, _, funcion = ident.partition("/features/")
+            if funcion in FUNCIONES_DE_FLEET_DE_GOOGLE and membresia in self.identificadores:
+                return "función de fleet que Google activa en una membresía administrada"
+        return None
 
     def motivo_derivado(self, tipo: str, nombre: str, ident: str) -> str | None:
         """Por qué un activo no administrado es consecuencia de algo administrado; None si no lo es."""
@@ -358,6 +441,8 @@ class Comparador:
                 grupos["administrado"][tipo] += 1
             elif any((t, nombre) in self.nombres for t in POR_NOMBRE.get(tipo, [])):
                 grupos["administrado"][tipo] += 1
+            elif self.motivo_de_google(tipo, ident):
+                grupos["de_google"][self.motivo_de_google(tipo, ident)] += 1
             else:
                 motivo = self.motivo_derivado(tipo, nombre, ident)
                 if motivo:
@@ -550,6 +635,15 @@ def origen_k8s(objeto: dict[str, Any], manifiestos: set[tuple[str, str, str]],
     if espacio and ESPACIOS_DEL_SISTEMA.match(espacio):
         return "de_google", "espacio del sistema (kube-*, gke-*, gmp-*...)"
     gestor = primer_gestor(meta)
+    hecho_por_usuario = bool(gestor and GESTORES_DE_USUARIO.match(gestor)
+                             and gestor not in GESTORES_DE_INSTALACION_CONFIG_SYNC)
+    if not espacio and not hecho_por_usuario:
+        if (tipo, nombre) in OBJETOS_DE_CONFIG_SYNC:
+            return "de_google", "lo instala GKE al activar Config Sync en la membresía"
+        if (tipo, nombre) in OBJETOS_DE_FLEET_Y_GKE:
+            return "de_google", "función de fleet o complemento de GKE"
+        if tipo == "CertificateSigningRequest" and nombre.startswith("node-csr-"):
+            return "derivado", "solicitud de certificado de un nodo (kubelet)"
     if gestor and GESTORES_DE_USUARIO.match(gestor):
         return "no_administrado", f"creado con {gestor} y no está en el repositorio"
     if gestor and GESTORES_DEL_SISTEMA.match(gestor):
@@ -689,6 +783,13 @@ def informe_kubernetes(resultado: dict[str, Any] | None, comp: Comparador) -> in
     return total
 
 
+def contar(resultado: dict[str, Any] | None, grupo: str) -> int:
+    """Cuántos hay en un grupo de un resultado de comparación (0 si no se comparó)."""
+    if not resultado or "grupos" not in resultado:
+        return 0
+    return sum(resultado["grupos"][grupo].values())
+
+
 def main(argumentos: list[str]) -> int:
     if argumentos[:1] == ["recortar-k8s"]:
         json.dump(recortar_k8s(json.load(sys.stdin)), sys.stdout)
@@ -708,8 +809,9 @@ def main(argumentos: list[str]) -> int:
 
     print(f"Activos en el inventario: {len(comparador.activos)}")
     print(f"Recursos en el estado:    {comparador.recursos_estado}  (raíces: {', '.join(comparador.raices)})")
-    for grupo in ("administrado", "kubernetes", "derivado", "indice_viejo", "no_administrado"):
-        print(f"\n== {grupo}: {sum(grupos[grupo].values())}")
+    for grupo in ("administrado", "kubernetes", "de_google", "derivado", "indice_viejo", "no_administrado"):
+        titulo = "de_google (administrado por Google)" if grupo == "de_google" else grupo
+        print(f"\n== {titulo}: {sum(grupos[grupo].values())}")
         if grupo == "kubernetes":
             print("  (copia del índice; los objetos se clasifican abajo con la API de cada clúster)")
         else:
@@ -731,13 +833,20 @@ def main(argumentos: list[str]) -> int:
             print(f"  fuera del estado, {clase}: {len(pares)}  ({roles})")
 
     activos_sin = sum(grupos["no_administrado"].values())
-    permisos_sin = informe_permisos_por_recurso(comparar_permisos_por_recurso(carpeta, comparador))
-    firewall_sin = informe_firewall(comparar_firewall(carpeta, comparador))
-    k8s_sin = informe_kubernetes(comparar_kubernetes(carpeta, objetos_de_manifiestos(manifiestos)), comparador)
+    por_recurso = comparar_permisos_por_recurso(carpeta, comparador)
+    firewall = comparar_firewall(carpeta, comparador)
+    kubernetes = comparar_kubernetes(carpeta, objetos_de_manifiestos(manifiestos))
+    permisos_sin = informe_permisos_por_recurso(por_recurso)
+    firewall_sin = informe_firewall(firewall)
+    k8s_sin = informe_kubernetes(kubernetes, comparador)
 
     total = activos_sin + permisos_sin + firewall_sin + k8s_sin
     print(f"\nSin administrar: {total}  (activos {activos_sin}, permisos por recurso {permisos_sin}, "
           f"firewall {firewall_sin}, Kubernetes {k8s_sin})")
+    k8s_google = sum(contar(datos, "de_google") for datos in (kubernetes or {}).values())
+    print(f"Administrado por Google (no cuenta como sin administrar): activos {sum(grupos['de_google'].values())}, "
+          f"permisos por recurso {contar(por_recurso, 'de_google')}, firewall {contar(firewall, 'de_google')}, "
+          f"Kubernetes {k8s_google}")
     return 1 if estricto and total else 0
 
 
