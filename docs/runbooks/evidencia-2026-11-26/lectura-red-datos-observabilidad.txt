@@ -1,0 +1,111 @@
+== 2026-11-26T07:25:50Z
+== instancias con IP pública (vacío = ninguna)
+== direcciones externas
+NAME                                      REGION       PURPOSE   USERS
+nat-auto-ip-38542372-19-1795667484806706  us-central1  NAT_AUTO  ['bnt-dev-net-spoke-us-central1-nat-cr']
+== peerings
+NAME                                NETWORK                    STATE
+['bnt-common-net-hub-to-dev-peer']  ['bnt-dev-net-spoke-vpc']  ['ACTIVE']
+NAME                                                                   NETWORK                                          STATE
+['bnt-dev-net-spoke-to-hub-peer', 'servicenetworking-googleapis-com']  ['bnt-common-net-hub-vpc', 'servicenetworking']  ['ACTIVE', 'ACTIVE']
+NAME                                  NETWORK                STATE
+['servicenetworking-googleapis-com']  ['servicenetworking']  ['ACTIVE']
+== NAT
+NAME                                  REGION       NETWORK
+bnt-common-net-hub-vpn-cr             us-central1  bnt-common-net-hub-vpc
+bnt-dev-net-spoke-us-central1-nat-cr  us-central1  bnt-dev-net-spoke-vpc
+== política de firewall dev
+bnt-common-net-fw-policy
+bnt-dev-net-fw-policy
+== Cloud SQL
+diskEncryptionConfiguration:
+  kmsKeyName: projects/<proyecto>/locations/us-central1/keyRings/bnt-dev-sec-usc1-kr/cryptoKeys/sql
+ipAddresses:
+- ipAddress: 10.10.240.3
+  type: PRIVATE
+settings:
+  availabilityType: ZONAL
+  backupConfiguration:
+    enabled: true
+    pointInTimeRecoveryEnabled: true
+  ipConfiguration:
+    ipv4Enabled: false
+    privateNetwork: projects/<proyecto>/global/networks/bnt-dev-net-spoke-vpc
+  userLabels:
+    app: workloads
+    cost_center: tec-reto
+    env: dev
+    managed_by: terraform
+    owner: gcp-desarrolladores
+== llaves KMS (rotación)
+NAME           PURPOSE          ROTATION_PERIOD  NEXT_ROTATION_TIME
+ar             ENCRYPT_DECRYPT  7776000s         2027-02-21T02:49:43.680384Z
+gcs            ENCRYPT_DECRYPT  7776000s         2027-02-20T23:06:53.033098Z
+image-signing  ASYMMETRIC_SIGN
+secrets        ENCRYPT_DECRYPT  7776000s         2027-02-17T17:27:12.959531Z
+NAME                    PURPOSE          ROTATION_PERIOD  NEXT_ROTATION_TIME
+bnt-common-tfstate-key  ENCRYPT_DECRYPT  7776000s         2027-02-17T17:03:48.977724Z
+NAME     PURPOSE          ROTATION_PERIOD  NEXT_ROTATION_TIME
+gcs      ENCRYPT_DECRYPT  7776000s         2027-02-17T17:27:12.960038Z
+gke      ENCRYPT_DECRYPT  7776000s         2027-02-17T17:27:12.957494Z
+redis    ENCRYPT_DECRYPT  7776000s         2027-02-21T21:07:46.129519Z
+run      ENCRYPT_DECRYPT  7776000s         2027-02-21T21:07:46.119852Z
+secrets  ENCRYPT_DECRYPT  7776000s         2027-02-17T17:27:13.410334Z
+sql      ENCRYPT_DECRYPT  7776000s         2027-02-17T17:27:13.556649Z
+NAME     PURPOSE          ROTATION_PERIOD  NEXT_ROTATION_TIME
+gcs      ENCRYPT_DECRYPT  7776000s         2027-02-17T17:27:12.957342Z
+gke      ENCRYPT_DECRYPT  7776000s         2027-02-17T17:27:12.958635Z
+redis    ENCRYPT_DECRYPT  7776000s         2027-02-21T21:07:46.125191Z
+run      ENCRYPT_DECRYPT  7776000s         2027-02-21T21:07:46.126975Z
+secrets  ENCRYPT_DECRYPT  7776000s         2027-02-17T17:27:13.389684Z
+sql      ENCRYPT_DECRYPT  7776000s         2027-02-17T17:27:13.435523Z
+NAME     PURPOSE          ROTATION_PERIOD  NEXT_ROTATION_TIME
+gcs      ENCRYPT_DECRYPT  7776000s         2027-02-17T17:27:12.954944Z
+gke      ENCRYPT_DECRYPT  7776000s         2027-02-17T17:27:13.629308Z
+redis    ENCRYPT_DECRYPT  7776000s         2027-02-21T21:07:46.115795Z
+run      ENCRYPT_DECRYPT  7776000s         2027-02-21T21:07:46.099061Z
+secrets  ENCRYPT_DECRYPT  7776000s         2027-02-17T17:27:13.445747Z
+sql      ENCRYPT_DECRYPT  7776000s         2027-02-17T17:27:13.484302Z
+== 2026-11-26T07:26:26Z reglas de la política de dev
+== NAT de dev
+NAME                               NAT_IP_ALLOCATE_OPTION  SOURCE_SUBNETWORK_IP_RANGES_TO_NAT  ENABLE
+bnt-dev-net-spoke-us-central1-nat  AUTO_ONLY               ALL_SUBNETWORKS_ALL_IP_RANGES       True
+== tableros
+bnt-datacenter
+== alertas
+bnt-sql-cpu	True
+bnt-gke-reinicios	True
+bnt-audit-roles-personalizados	True
+bnt-audit-sql-config	True
+bnt-sql-atraso-replica	True
+bnt-audit-storage-iam	True
+bnt-audit-redes-vpc	True
+bnt-audit-iam-propietario	True
+bnt-audit-rutas	True
+bnt-audit-firewall	True
+bnt-audit-auditoria-config	True
+bnt-sql-disco	True
+bnt-audit-uso-owner	True
+== sinks
+NAME                     DESTINATION
+bnt-common-central-sink  bnt-common-logs-<número>
+_Required                _Required
+_Default                 _Default
+== buckets de logs
+LOCATION   RETENTION_DAYS  LOCKED  KMS_KEY_NAME
+_Default   30
+_Required  400             True
+== auditoría de acceso a datos (auditConfigs)
+allServices DATA_WRITE,DATA_READ,ADMIN_READ
+500	deny	INGRESS	10.30.0.0/16,10.20.0.0/16	Aislamiento: niega el ingreso desde los otros entornos
+1000	allow	INGRESS	35.235.240.0/20	Acceso administrativo por IAP (SSH y RDP), sin VPN ni IP publica
+1100	allow	INGRESS	35.191.0.0/16,130.211.0.0/22	Sondas de salud de los balanceadores de Google
+2000	allow	INGRESS	10.10.0.0/16	Trafico interno del propio entorno
+2000000000	deny	INGRESS	0.0.0.0/0	Niega todo lo que no se permitio antes
+2147483644	goto_next	EGRESS		default egress rule
+2147483645	goto_next	INGRESS	::/0	default ingress rule
+2147483646	goto_next	EGRESS		default egress rule
+2147483647	goto_next	INGRESS	0.0.0.0/0	default ingress rule
+== 2026-11-26T07:47 Binary Authorization en dev (DRYRUN)
+binauthz-firmada (demo@sha256:94b6213e… del Build 45777631655): pods.create 07:47:11Z, sin etiquetas imagepolicy -> admitida
+binauthz-sin-firma (docker.io/library/busybox@sha256:a7dbc319…): pods.create 07:47:10Z, dry-run=true, "denied by attestor projects/<proyecto>/attestors/bnt-common-build-attestor: No attestations found that were valid and signed by a key trusted by the attestor"
