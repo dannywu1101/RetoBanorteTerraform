@@ -1,0 +1,88 @@
+== 2026-11-26T09:01:24Z túneles
+NAME                         STATUS
+bnt-common-net-hub-tunnel-0  ESTABLISHED
+bnt-common-net-hub-tunnel-1  ESTABLISHED
+bnt-sim-onprem-tunnel-0      ESTABLISHED
+bnt-sim-onprem-tunnel-1      ESTABLISHED
+== BGP hub
+bnt-common-net-hub-bgp-0 UP Established rutas_recibidas=1
+bnt-common-net-hub-bgp-1 UP Established rutas_recibidas=1
+== rutas aprendidas por el hub
+192.168.0.0/24 via bnt-common-net-hub-tunnel-0
+192.168.0.0/24 via bnt-common-net-hub-tunnel-1
+== rutas aprendidas por la oficina
+10.0.0.0/24 via bnt-sim-onprem-tunnel-0
+10.0.0.0/24 via bnt-sim-onprem-tunnel-1
+10.0.1.0/24 via bnt-sim-onprem-tunnel-0
+10.0.1.0/24 via bnt-sim-onprem-tunnel-1
+10.10.0.0/16 via bnt-sim-onprem-tunnel-0
+10.10.0.0/16 via bnt-sim-onprem-tunnel-1
+10.20.0.0/16 via bnt-sim-onprem-tunnel-0
+10.20.0.0/16 via bnt-sim-onprem-tunnel-1
+10.30.0.0/16 via bnt-sim-onprem-tunnel-0
+10.30.0.0/16 via bnt-sim-onprem-tunnel-1
+35.199.192.0/19 via bnt-sim-onprem-tunnel-0
+35.199.192.0/19 via bnt-sim-onprem-tunnel-1
+== VMs
+NAME                      ZONE           NETWORK_IP    IP_PUBLICA  CMEK  ENABLE_SECURE_BOOT
+bnt-dev-app-onprem-probe  us-central1-a  10.10.15.215              1     True
+bnt-sim-onprem-dns        us-central1-a  192.168.0.53              1     True
+bnt-sim-onprem-host       us-central1-a  192.168.0.10              1     True
+== zonas DNS
+NAME                                IPV4_ADDRESS  FORWARDING_PATH  NETWORK_URL
+bnt-common-net-hub-onprem-fwd-zone  192.168.0.53  private
+bnt-dev-net-onprem-peering-zone                                    bnt-common-net-hub-vpc
+== sonda (consola serie)
+PRUEBA-ONPREM 2026-11-26T08:25:26Z inicio prueba nombre=host.oficina.bnt.internal ip_esperada=192.168.0.10 (resolvedor normal de la VM)
+PRUEBA-ONPREM 2026-11-26T08:45:36Z RESULTADO=FALLA  dns(resolvio='') http(cuerpo='') segundos_desde_arranque=1228
+PRUEBA-ONPREM 2026-11-26T08:50:38Z inicio prueba nombre=host.oficina.bnt.internal ip_esperada=192.168.0.10 (resolvedor normal de la VM)
+PRUEBA-ONPREM 2026-11-26T09:00:54Z intento fallido: dns(resolvio='') http(cuerpo='')
+PRUEBA-ONPREM 2026-11-26T09:01:31Z intento fallido: dns(resolvio='') http(cuerpo='')
+== DNS de la oficina (consola serie, últimas)
+2026-11-26T09:01:26.838178+00:00 localhost python3[953]: DNS-OFICINA consulta=host.oficina.bnt.internal tipo=AAAA origen=35.199.212.250
+2026-11-26T09:01:26.838638+00:00 localhost python3[953]: DNS-OFICINA consulta=host.oficina.bnt.internal tipo=A origen=35.199.212.248
+2026-11-26T09:01:30.859128+00:00 localhost python3[953]: DNS-OFICINA consulta=host.oficina.bnt.internal tipo=A origen=35.199.197.71
+2026-11-26T09:01:30.859643+00:00 localhost python3[953]: DNS-OFICINA consulta=host.oficina.bnt.internal tipo=AAAA origen=35.199.197.68
+== host de la oficina
+2026-11-26T08:23:35.693746+00:00 localhost python3[955]: HOST-OFICINA escuchando en 192.168.0.10:80
+== flow logs (08:50-09:01)
+08:51:01 10.10.15.215:null -> 192.168.0.10:null proto=1 reporta=DEST vpc=bnt-sim-onprem-vpc gateway=bnt-sim-onprem-tunnel-1
+08:51:01 10.10.15.215:null -> 192.168.0.10:null proto=1 reporta=SRC vpc=bnt-dev-net-spoke-vpc gateway=bnt-common-net-hub-tunnel-1
+08:51:37 10.10.15.215:null -> 192.168.0.10:null proto=1 reporta=DEST vpc=bnt-sim-onprem-vpc gateway=bnt-sim-onprem-tunnel-1
+08:51:37 10.10.15.215:null -> 192.168.0.10:null proto=1 reporta=SRC vpc=bnt-dev-net-spoke-vpc gateway=bnt-common-net-hub-tunnel-1
+08:51:45 192.168.0.53:53 -> 35.199.197.70:43358 proto=17 reporta=SRC vpc=bnt-sim-onprem-vpc gateway=-
+08:52:07 192.168.0.53:53 -> 35.199.204.176:61335 proto=17 reporta=SRC vpc=bnt-sim-onprem-vpc gateway=-
+08:52:13 10.10.15.215:null -> 192.168.0.10:null proto=1 reporta=SRC vpc=bnt-dev-net-spoke-vpc gateway=bnt-common-net-hub-tunnel-1
+08:52:15 192.168.0.53:53 -> 35.199.197.71:54617 proto=17 reporta=SRC vpc=bnt-sim-onprem-vpc gateway=-
+08:52:15 192.168.0.53:53 -> 35.199.204.176:33334 proto=17 reporta=SRC vpc=bnt-sim-onprem-vpc gateway=-
+08:52:35 192.168.0.53:59986 -> 172.217.113.4:443 proto=6 reporta=SRC vpc=bnt-sim-onprem-vpc gateway=-
+08:53:42 216.239.34.174:443 -> 192.168.0.10:46682 proto=6 reporta=DEST vpc=bnt-sim-onprem-vpc gateway=-
+08:54:06 192.168.0.53:53 -> 35.199.204.179:62707 proto=17 reporta=SRC vpc=bnt-sim-onprem-vpc gateway=-
+08:54:06 192.168.0.53:53 -> 35.199.217.100:46412 proto=17 reporta=SRC vpc=bnt-sim-onprem-vpc gateway=-
+08:54:43 192.168.0.53:53 -> 35.199.197.70:45740 proto=17 reporta=SRC vpc=bnt-sim-onprem-vpc gateway=-
+08:55:19 10.10.15.215:null -> 192.168.0.10:null proto=1 reporta=SRC vpc=bnt-dev-net-spoke-vpc gateway=bnt-common-net-hub-tunnel-1
+08:55:20 10.10.15.215:null -> 192.168.0.10:null proto=1 reporta=DEST vpc=bnt-sim-onprem-vpc gateway=bnt-sim-onprem-tunnel-1
+08:55:21 192.168.0.53:53 -> 35.199.217.100:62474 proto=17 reporta=SRC vpc=bnt-sim-onprem-vpc gateway=-
+08:55:21 35.199.204.177:33654 -> 192.168.0.53:53 proto=17 reporta=DEST vpc=bnt-sim-onprem-vpc gateway=bnt-sim-onprem-tunnel-0
+08:55:41 192.168.0.53:53 -> 35.199.217.101:63505 proto=17 reporta=SRC vpc=bnt-sim-onprem-vpc gateway=-
+08:55:59 192.168.0.53:53 -> 35.199.212.248:56374 proto=17 reporta=SRC vpc=bnt-sim-onprem-vpc gateway=-
+08:56:34 10.10.15.215:null -> 192.168.0.10:null proto=1 reporta=DEST vpc=bnt-sim-onprem-vpc gateway=bnt-sim-onprem-tunnel-1
+08:56:38 192.168.0.53:53 -> 35.199.212.249:43094 proto=17 reporta=SRC vpc=bnt-sim-onprem-vpc gateway=-
+08:57:10 10.10.15.215:null -> 192.168.0.10:null proto=1 reporta=SRC vpc=bnt-dev-net-spoke-vpc gateway=bnt-common-net-hub-tunnel-1
+08:57:16 192.168.0.53:53 -> 35.199.197.68:36836 proto=17 reporta=SRC vpc=bnt-sim-onprem-vpc gateway=-
+08:57:16 192.168.0.53:53 -> 35.199.204.178:61088 proto=17 reporta=SRC vpc=bnt-sim-onprem-vpc gateway=-
+08:57:37 192.168.0.53:60008 -> 172.217.113.4:443 proto=6 reporta=SRC vpc=bnt-sim-onprem-vpc gateway=-
+08:57:46 10.10.15.215:null -> 192.168.0.10:null proto=1 reporta=DEST vpc=bnt-sim-onprem-vpc gateway=bnt-sim-onprem-tunnel-1
+08:57:50 192.168.0.53:53 -> 35.199.204.124:60831 proto=17 reporta=SRC vpc=bnt-sim-onprem-vpc gateway=-
+08:58:22 35.199.204.176:50445 -> 192.168.0.53:53 proto=17 reporta=DEST vpc=bnt-sim-onprem-vpc gateway=bnt-sim-onprem-tunnel-1
+08:58:23 10.10.15.215:null -> 192.168.0.10:null proto=1 reporta=SRC vpc=bnt-dev-net-spoke-vpc gateway=bnt-common-net-hub-tunnel-1
+08:58:26 172.217.115.4:443 -> 192.168.0.10:47826 proto=6 reporta=DEST vpc=bnt-sim-onprem-vpc gateway=-
+08:58:28 172.217.115.4:443 -> 192.168.0.10:47826 proto=6 reporta=DEST vpc=bnt-sim-onprem-vpc gateway=-
+08:58:35 192.168.0.53:59986 -> 172.217.113.4:443 proto=6 reporta=SRC vpc=bnt-sim-onprem-vpc gateway=-
+08:58:58 10.10.15.215:null -> 192.168.0.10:null proto=1 reporta=SRC vpc=bnt-dev-net-spoke-vpc gateway=bnt-common-net-hub-tunnel-1
+08:59:37 10.10.15.215:null -> 192.168.0.10:null proto=1 reporta=DEST vpc=bnt-sim-onprem-vpc gateway=bnt-sim-onprem-tunnel-1
+08:59:41 35.199.217.101:56166 -> 192.168.0.53:53 proto=17 reporta=DEST vpc=bnt-sim-onprem-vpc gateway=bnt-sim-onprem-tunnel-1
+08:59:43 192.168.0.53:56388 -> 173.194.64.95:443 proto=6 reporta=SRC vpc=bnt-sim-onprem-vpc gateway=-
+09:00:05 192.168.0.53:53 -> 35.199.212.250:46061 proto=17 reporta=SRC vpc=bnt-sim-onprem-vpc gateway=-
+09:00:40 172.217.113.4:443 -> 192.168.0.53:59986 proto=6 reporta=DEST vpc=bnt-sim-onprem-vpc gateway=-
+09:01:24 192.168.0.53:53 -> 35.199.204.179:41166 proto=17 reporta=SRC vpc=bnt-sim-onprem-vpc gateway=-
