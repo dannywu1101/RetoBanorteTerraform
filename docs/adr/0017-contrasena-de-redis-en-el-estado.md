@@ -1,6 +1,7 @@
 # ADR 0017 — La contraseña de Redis queda en el estado de Terraform
 
 - **Estado:** aceptada. Memorystore se aplicó y se probó en dev el 23 de noviembre de 2026 y se apagó el mismo día (`redis_enabled = false`).
+- **Actualización (26 nov 2026):** la contraseña hacia la app (secreto en Secret Manager con CMEK) y el rol de la cuenta de plan con `redis.instances.getAuthString` están en código (PR #120); el rol va en `0-bootstrap` y **no se ha aplicado** (apply local pendiente). Redis sigue apagado; sin probar con Redis encendido.
 - **Fecha:** 2026-11-23
 
 ## Contexto

@@ -1,6 +1,7 @@
 # ADR 0018 — Alcance de los servicios de la Fase 3
 
 - **Estado:** aceptada por el equipo el 23 de noviembre de 2026, **sin respuesta de Banorte** (no se le preguntó). Se revisa si Banorte pide otra cosa. Los tres servicios conectados se aplicaron y probaron en dev (ver "Prueba en dev") y se apagaron después.
+- **Actualización (26 nov 2026):** el permiso `redis.instances.getAuthString` de la cuenta de plan ya está en código (PR #120, ADR 0017), sin aplicar.
 - **Fecha:** 2026-11-23
 
 ## Contexto
