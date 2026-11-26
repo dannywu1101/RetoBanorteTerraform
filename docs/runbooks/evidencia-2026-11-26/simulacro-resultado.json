@@ -1,0 +1,28 @@
+{
+  "corte": "2026-11-26T01:58:12.727000+00:00",
+  "rpo": {
+    "confirmadas_antes_del_corte": 2350,
+    "conservadas": 2350,
+    "perdidas": 0,
+    "perdidas_seq": [],
+    "rpo_segundos": 0.0,
+    "huecos_fuera_del_final": 0,
+    "confirmadas_despues_del_corte": 336,
+    "despues_del_corte_presentes": 228,
+    "en_promovida_sin_confirmacion": 0,
+    "filtradas_tras_congelar": 173,
+    "rpo_valido": false
+  },
+  "app": {
+    "rto_app_segundos": 87.659,
+    "ventana_segundos": 900.0,
+    "solicitudes_en_ventana": 4500,
+    "fallidas_en_ventana": 438,
+    "fallidas_pct": 9.73,
+    "antes_del_corte": 4577,
+    "antes_del_corte_fallidas": 0
+  },
+  "datos_dr": {
+    "rto_datos_segundos": 93.606
+  }
+}
