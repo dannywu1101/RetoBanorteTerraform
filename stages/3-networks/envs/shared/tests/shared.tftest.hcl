@@ -43,6 +43,9 @@ variables {
   hub_project_id = "bnt-sandbox-test"
   cost_center    = "test"
   state_bucket   = "bnt-common-tfstate-test"
+  # Explícito: un PR de prueba puede encender la simulación por defecto un rato
+  # y otro la vuelve a apagar. Las pruebas que la necesitan la encienden.
+  enable_onprem_simulation = false
 }
 
 run "sin_vpn_por_defecto" {
