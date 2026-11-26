@@ -7,8 +7,8 @@ El entregable es **este repositorio**: Terraform capaz de levantar un datacenter
 virtual completo en Google Cloud de forma repetible y auditable, sin pasos
 manuales. Entrega final: **3 de diciembre de 2026**.
 
-> **Corte de este README: 26 de noviembre de 2026 (UTC)**, sobre `main` en el
-> merge del PR #148 (`95fcd32`).
+> **Corte de este README: 26 de noviembre de 2026, ~10:15 UTC**, sobre `main`
+> en el merge del PR #169 (`e163cb7`).
 > Todo corre en un **proyecto sandbox único**, sin organización de GCP. Por eso
 > `1-org`, `4-projects` y VPC Service Controls existen solo como código, sin
 > desplegar.
@@ -33,17 +33,17 @@ manuales. Entrega final: **3 de diciembre de 2026**.
 
 ## Qué hay hoy
 
-Cifras contadas sobre `main` (`95fcd32`) el 26 de noviembre de 2026.
+Cifras contadas sobre `main` (`e163cb7`) el 26 de noviembre de 2026, ~10:05 UTC.
 
 | Qué | Cuánto |
 |---|---|
 | Módulos de Terraform | 24 |
-| Bloques `run` de `terraform test` | 515 |
+| Bloques `run` de `terraform test` | 523 (más 31 pruebas de Python del script de inventario) |
 | Decisiones de arquitectura (ADR) | 27 |
-| Runbooks y evidencias | 21 archivos `.md` y las carpetas `evidencia-2026-11-24` y `evidencia-2026-11-26` |
-| Pull requests fusionados a `main` | 129 (0 abiertos) |
+| Runbooks y evidencias | 24 archivos `.md` y las carpetas `evidencia-2026-11-24` y `evidencia-2026-11-26` |
+| Pull requests fusionados a `main` | 150 (0 abiertos) |
 | Reglas de políticas como código (Conftest) | 3 reglas, 24 casos de prueba en `policies/` |
-| checkov (en local, `verificar.sh lint`) | 710 pasan, 0 fallan, 61 omitidas; 15 supresiones `#checkov:skip` en el código |
+| checkov (en local, `verificar.sh`) | 724 pasan, 0 fallan, 61 omitidas; 15 supresiones `#checkov:skip` en el código |
 
 Estado por etapa. "Aplicado" significa desplegado en el sandbox.
 
@@ -58,10 +58,12 @@ Estado por etapa. "Aplicado" significa desplegado en el sandbox.
 | `6-observability` | Logs centrales con CMEK, alertas (incluida la de uso del `owner`), tablero | **Aplicado** ([ADR 0010](docs/adr/0010-observabilidad.md), [ADR 0025](docs/adr/0025-owner-personal-con-alerta.md)). El presupuesto con alertas está en código y apagado ([ADR 0027](docs/adr/0027-presupuesto-con-alertas-apagado.md)) |
 | CI/CD | 8 workflows de GitHub Actions | **Encendido** para 5 raíces ([ADR 0007](docs/adr/0007-pipeline-sin-github-pro.md)) |
 
-Hoy en la nube: dev (red, GKE, Cloud SQL), hub, seguridad y observabilidad.
-prod y qa destruidos; de la red de prod quedan los 3 restos de Private Service
-Access. LLM, Redis, Cloud Run, balanceador interno, clúster de DR, GitOps y
-Backup and DR **apagados**.
+Hoy en la nube (26 nov, ~10:10 UTC): dev (red, clúster GKE con el pod `demo`,
+Cloud SQL), hub, seguridad y observabilidad. prod y qa destruidos; de la red de
+prod quedan los 3 restos de Private Service Access. 0 VMs. LLM, Redis, Cloud
+Run, balanceador interno, oficina simulada, clúster de DR, GitOps y Backup and
+DR **apagados** (los cinco primeros se encendieron y apagaron por PR la noche
+del 26 nov).
 
 ## Los 4 objetivos del reto
 
@@ -71,13 +73,26 @@ está en [docs/ENTREGA.md](docs/ENTREGA.md).
 | # | Objetivo | Estado | Evidencia |
 |---|---|---|---|
 | 1 | Plataforma completa desde cero en menos de 90 min con un solo pipeline | **Parcial.** Medido el 24 nov: 73 recursos de dev, qa y prod en **una corrida** del pipeline, 22 min 32 s de reloj. El 25-26 nov prod se volvió a levantar por el pipeline (red, cómputo y datos, DR y GitOps). En los dos casos la aprobación se redujo a 1 persona, y `0-bootstrap`, KMS y la red base no partieron de cero ([límites](#tiempos-medido-y-estimado)) | [una corrida, 24 nov](docs/runbooks/medicion-una-corrida-2026-11-24.md), [levantamiento de prod, 25-26 nov](docs/runbooks/levantamiento-prod-2026-11-25.md) |
-| 2 | Cero recursos creados a mano en producción | **Parcial.** Medido el 26 nov con prod arriba: permisos por recurso y reglas de firewall con 0 sin administrar. El script reporta 45 "sin administrar", **ninguno creado a mano**: son huecos del script (llaves que administra Google, métricas de Terraform que no reconoce, funciones de fleet y objetos de Config Sync). Solo vale en el sandbox | [levantamiento de prod](docs/runbooks/levantamiento-prod-2026-11-25.md#4-inventario-ampliado-con-prod-paso-d), [inventario](docs/runbooks/inventario-activos-2026-11-23.md) |
+| 2 | Cero recursos creados a mano en producción | **Parcial.** Con el script arreglado (PR #168), en dev el 26 nov: **0 activos sin administrar** y 1 objeto de Kubernetes fuera de Terraform (la ServiceAccount `app/app`, que crea con `kubectl` el script del LLM). Con prod arriba solo se midió antes del arreglo (45 "sin administrar", ninguno creado a mano). Solo vale en el sandbox | [ensayo del 26 nov](docs/runbooks/ensayo-video-2026-11-26.md), [levantamiento de prod](docs/runbooks/levantamiento-prod-2026-11-25.md#4-inventario-ampliado-con-prod-paso-d), [inventario](docs/runbooks/inventario-activos-2026-11-23.md) |
 | 3 | 99.9 %, RPO ≤ 15 min, RTO ≤ 4 h | **RTO cumple; RPO sin medición válida; 99.9 % no se alcanza en el cálculo.** Simulacro con carga del 26 nov: RTO de la app 87.7 s, de los datos 93.6 s. El RPO de ese simulacro **no es válido** (ver la tabla de tiempos). El RPO sin carga del 22 nov fue 4.5 s. El cálculo con los SLA publicados da **99.74 %** (cálculo, no medición) | [levantamiento de prod](docs/runbooks/levantamiento-prod-2026-11-25.md#5-simulacro-de-dr-con-carga-paso-c), [simulacro sin carga](docs/runbooks/simulacro-dr-2026-11-22.md), [disponibilidad](docs/disponibilidad.md) |
 | 4 | CIS GCP Foundations sin hallazgos críticos en Security Command Center | **Sin medir en SCC** (necesita organización). En el código, tras el PR #121: 44 controles cumplen, 4 no cumplen (1.5, 2.2, 2.3 y 4.11) y 27 no aplican o no se pueden verificar en el sandbox. checkov con 0 fallas y políticas de Conftest en cada PR | [controles CIS](docs/cis/controles.md), [ADR 0022](docs/adr/0022-controles-cis-que-no-se-cierran.md) |
 
 ## Novedades
 
-Lo fusionado del 25 al 26 de noviembre de 2026 (PR #108 a #148), por tema.
+**Noche del 26 nov (07:20 a 10:10 UTC, PR #156 a #169).** Todo en dev, con un PR
+que enciende y otro que apaga; al final quedó como estaba
+([ensayo](docs/runbooks/ensayo-video-2026-11-26.md)).
+
+| Tema | Qué cambió | PR |
+|---|---|---|
+| Fase 3 re-probada | Redis con TLS y la contraseña **leída de Secret Manager por el pod** (Workload Identity); Cloud Run y balanceador interno 200 con token / 403 sin token. **Redis contra el plan del CI: arreglado y probado** (plan del #158 y Drift 45777491487 en verde con Redis encendido). Script `scripts/prueba-fase3.sh` | #157, #158, #169 |
+| Oficina simulada | Encendida por primera vez, con DNS y host de prueba y una sonda en dev: túneles y BGP arriba; **dev alcanza la oficina por IP privada**; el **reenvío DNS no resuelve** (la respuesta no vuelve; causa en el [runbook](docs/runbooks/prueba-oficina-simulada-2026-11-26.md)) | #159, #160, #163, #164, #167 |
+| Inventario | El script separa lo que administra Google y casa las métricas de logs: en dev, **0 activos sin administrar** | #168 |
+| Políticas | PR de demostración #156 (bucket público) en rojo por Conftest a los 24 s y por checkov; cerrado sin fusionar | #156 |
+| LLM | Encendido desde apagado en 3 min 54 s, 401 sin token, 5.5 tokens/s; el modelo explicó mal el plan (inventó que desactivaba PITR) | #165, #166 |
+| Documentación | [Análisis de `terraform destroy` en dev](docs/runbooks/analisis-destroy-dev.md) (no ejecutado) y [temario de transferencia](docs/transferencia-conocimiento.md) (no impartido) | #161, #162 |
+
+Lo fusionado del 25 al 26 de noviembre de 2026 antes de esa noche (PR #108 a #148), por tema.
 
 | Tema | Qué cambió | PR |
 |---|---|---|
@@ -87,7 +102,7 @@ Lo fusionado del 25 al 26 de noviembre de 2026 (PR #108 a #148), por tema.
 | Políticas como código | Workflow **Políticas**: `conftest` sobre el plan en JSON de cada raíz (bucket público, Shielded VM, etiquetas). Rechazó el PR de demostración #143 ([runbook](docs/runbooks/politicas-como-codigo.md)) | #142 |
 | Costo | Workflow **Infracost** en cada PR. Hoy **se salta**: falta el secreto `INFRACOST_API_KEY` ([ADR 0007](docs/adr/0007-pipeline-sin-github-pro.md), deuda 7). Presupuesto con alertas, apagado y sin poder aplicarse todavía ([ADR 0027](docs/adr/0027-presupuesto-con-alertas-apagado.md)) | #111, #140 |
 | Respaldos | Backup and DR conectado a Cloud SQL de prod, **apagado** (variable del repo `PROD_BACKUP_DR`; [ADR 0023](docs/adr/0023-backup-and-dr-para-cloud-sql.md), propuesta) | #109 |
-| Seguridad | Service Account User por cuenta y no de proyecto (CIS 1.6 y 1.8); alerta de uso del `owner` personal ([ADR 0025](docs/adr/0025-owner-personal-con-alerta.md)); acceso de emergencia a prod ([ADR 0024](docs/adr/0024-acceso-de-emergencia-a-prod.md), nunca ensayado); contraseña de Redis en Secret Manager y rol de plan para leerla (sin probar con Redis encendido); cierre del [ADR 0005](docs/adr/0005-secreto-vpn-en-estado.md) | #112, #113, #119, #120, #121, #123 |
+| Seguridad | Service Account User por cuenta y no de proyecto (CIS 1.6 y 1.8); alerta de uso del `owner` personal ([ADR 0025](docs/adr/0025-owner-personal-con-alerta.md)); acceso de emergencia a prod ([ADR 0024](docs/adr/0024-acceso-de-emergencia-a-prod.md), nunca ensayado); contraseña de Redis en Secret Manager y rol de plan para leerla (probado con Redis encendido la noche del 26 nov); cierre del [ADR 0005](docs/adr/0005-secreto-vpn-en-estado.md) | #112, #113, #119, #120, #121, #123 |
 | Imagen | La imagen demo pasa el escaneo de Trivy: el Build vuelve a estar en verde | #114, #115, #124 |
 | LLM privado (extra) | Token de acceso con nginx y Secret Manager; caso de uso "explicar un plan o un hallazgo de checkov"; probado y apagado ([evidencia](docs/runbooks/prueba-llm-token-2026-11-26.md)) | #122, #136, #144, #146, #147, #148 |
 | Documentación | [Diagramas](docs/diagramas.md), [versionado de módulos](docs/versionado-modulos.md) (propuesta), [ADR 0026 de regiones](docs/adr/0026-regiones.md), runbooks de [alta de una aplicación](docs/runbooks/alta-proyecto-aplicacion.md) y de [respuesta a drift](docs/runbooks/respuesta-a-drift.md), `CODEOWNERS` (GitHub no lo aplica en plan gratuito), [ENTREGA](docs/ENTREGA.md) | #116, #117, #133 a #135, #137 a #139, #141 |
@@ -108,13 +123,21 @@ hecho:
 2. Un **RPO válido**: cortar la red de la réplica o detener de verdad la
    primaria durante el simulacro (no ensayado).
 3. Restaurar un respaldo **en prod** y probar Backup and DR encendido.
-4. Enseñar al script de inventario sus 4 huecos (llaves `SYSTEM_MANAGED`,
-   métricas de logs de Terraform, funciones de fleet, objetos de Config Sync).
-5. Aplicar en local el rol de plan para Redis (`0-bootstrap/redis-auth.tf`) y
-   comprobarlo con Redis encendido ([ADR 0017](docs/adr/0017-contrasena-de-redis-en-el-estado.md)).
-6. Poner el secreto `INFRACOST_API_KEY` y dar el permiso de facturación para el
+4. Correr el inventario arreglado (PR #168) con prod arriba: lo de Config
+   Sync y fleet solo está probado con pruebas.
+5. Probar el reenvío DNS contra un DNS **fuera de GCP** (la oficina real, con
+   la ventana de Banorte): una VPC simulada no sirve como destino
+   ([runbook](docs/runbooks/prueba-oficina-simulada-2026-11-26.md)).
+6. CMEK en los discos de arranque de los nodos de GKE (regla 4; podría
+   recrear el clúster de dev).
+7. Poner el secreto `INFRACOST_API_KEY` y dar el permiso de facturación para el
    presupuesto.
-7. Borrar los 3 restos de la red de prod (Private Service Access).
+8. Borrar los 3 restos de la red de prod (Private Service Access).
+9. Decidir si se ejecuta el [destroy de dev](docs/runbooks/analisis-destroy-dev.md)
+   e impartir las [3 sesiones de transferencia](docs/transferencia-conocimiento.md).
+
+Hecho la noche del 26 nov: el rol de plan para Redis quedó probado con Redis
+encendido, y el script de inventario ya distingue lo que administra Google.
 
 **Fuera de alcance por ahora (deuda conocida)**
 
@@ -125,7 +148,9 @@ hecho:
 - El rol `owner` de una persona: se queda, con alerta ([ADR 0025](docs/adr/0025-owner-personal-con-alerta.md)).
 - Protección de la rama `main` y environments con revisores (plan gratuito de
   GitHub, [ADR 0007](docs/adr/0007-pipeline-sin-github-pro.md)): un PR en rojo
-  no impide fusionar.
+  no impide fusionar. En el plan gratuito con repo privado no hay forma de
+  impedirlo; solo con GitHub Pro/Team o haciendo público el repositorio
+  (decisión del dueño).
 
 ## Arquitectura en un minuto
 
@@ -178,7 +203,7 @@ docs/adr/                  decisiones de arquitectura
 docs/runbooks/             procedimientos y evidencias de las mediciones
 docs/red/                  plan de IPs, diagrama y avance
 docs/cis/                  controles CIS contra el código
-scripts/                   verificar.sh · demo-build.sh · inventario-activos.sh · simulacro-* · llm-explicar-plan.sh
+scripts/                   verificar.sh · demo-build.sh · inventario-activos.sh · simulacro-* · llm-explicar-plan.sh · prueba-fase3.sh
 .github/workflows/         ci · politicas · infracost · apply · build · drift · push-directo · drill-images
 .github/CODEOWNERS         dueños por área (GitHub no lo aplica en plan gratuito)
 .claude/agents/            subagentes del equipo para Claude Code
@@ -669,8 +694,10 @@ Con `--estricto` sale con 1 si queda algo sin administrar:
 ./scripts/inventario-activos.sh --estricto
 ```
 
-Hoy reporta como "sin administrar" cosas que no se crearon a mano (ver el
-objetivo 2): con `--estricto` saldría con 1 hasta enseñarle esos casos.
+Desde el PR #168 separa lo que administra Google (llaves `SYSTEM_MANAGED`,
+fleet, objetos de GKE y Config Sync). En dev el 26 nov dio 0 activos sin
+administrar y 1 objeto de Kubernetes (`app/app`, creado con `kubectl` por
+`scripts/llm-explicar-plan.sh`): con `--estricto` todavía saldría con 1.
 
 ### Entrar al clúster de dev
 
@@ -745,14 +772,18 @@ Tiempos medidos del pipeline: ver [Tiempos](#tiempos-medido-y-estimado).
 
 Lo que cuesta mientras existe está **apagado por defecto**. Se enciende o se
 apaga con un pull request que cambie el valor en
-`stages/5-workloads/envs/dev/variables.tf`; el pipeline crea o borra el recurso.
+`stages/5-workloads/envs/dev/variables.tf` (salvo `enable_onprem_simulation`,
+que está en `stages/3-networks/envs/shared/vpn-variables.tf`); el pipeline crea
+o borra el recurso.
 
 | Variable | Qué enciende | Estado | Costo |
 |---|---|---|---|
-| `llm_server_enabled` | VM privada con Ollama detrás de nginx con token | Apagado. Probado el 23 nov y, con token, el 26 nov ([Extra](#extra-servidor-llm-privado)) | Cerca de 0.13 USD por hora (estimado) |
-| `redis_enabled` | Memorystore (Redis) privado con TLS y contraseña | Apagado. **Aplicado, probado y apagado** en dev (PR #58 y #59): crear 4 min 5 s ([ADR 0017](docs/adr/0017-contrasena-de-redis-en-el-estado.md)). Antes de encenderlo, aplicar en local el rol de plan de `0-bootstrap/redis-auth.tf` (PR #120); sin él fallan el CI y el drift | Estimado, sin verificar: 0.05 USD por hora |
-| `run_image_digest` | Cloud Run interno con la imagen demo firmada (`null` = apagado) | Apagado. **Aplicado, probado y apagado** en dev (PR #60, #64 y #67): crear 11 s; 200 con token, 403 sin token ([ADR 0018](docs/adr/0018-alcance-de-la-fase-3.md)) | Escala a cero |
-| `ilb_enabled` | Balanceador interno delante de Cloud Run (exige `run_image_digest`) | Apagado. **Aplicado, probado y apagado** en dev (PR #65 y #67): 200 con token por la IP privada. Solo HTTP ([ADR 0018](docs/adr/0018-alcance-de-la-fase-3.md)) | Sin estimar |
+| `llm_server_enabled` | VM privada con Ollama detrás de nginx con token | Apagado. Probado el 23 nov y, con token, el 26 nov (dos veces) ([Extra](#extra-servidor-llm-privado)) | Cerca de 0.13 USD por hora (estimado) |
+| `redis_enabled` | Memorystore (Redis) privado con TLS y contraseña | Apagado. **Aplicado, probado y apagado** en dev (PR #58 y #59; crear 4 min 5 s) y otra vez el 26 nov (PR #157 y #158): contraseña leída de Secret Manager por el pod, y el plan del CI y el Drift en verde con Redis encendido ([ADR 0017](docs/adr/0017-contrasena-de-redis-en-el-estado.md)). Se prueba con `scripts/prueba-fase3.sh` | Estimado, sin verificar: 0.05 USD por hora |
+| `run_image_digest` | Cloud Run interno con la imagen demo firmada (`null` = apagado) | Apagado. **Aplicado, probado y apagado** en dev (PR #60, #64 y #67; crear 11 s) y re-probado el 26 nov (PR #157 y #158): 200 con token, 403 sin token ([ADR 0018](docs/adr/0018-alcance-de-la-fase-3.md)) | Escala a cero |
+| `ilb_enabled` | Balanceador interno delante de Cloud Run (exige `run_image_digest`) | Apagado. **Aplicado, probado y apagado** en dev (PR #65 y #67) y re-probado el 26 nov: 200 con token, 403 sin token por la IP privada. Solo HTTP ([ADR 0018](docs/adr/0018-alcance-de-la-fase-3.md)) | Sin estimar |
+| `enable_onprem_simulation` (en `3-networks/envs/shared`) | Oficina simulada `bnt-sim-onprem-vpc` con HA VPN y BGP hacia el hub, DNS 192.168.0.53 y host 192.168.0.10 | Apagado. Encendido y apagado el 26 nov (PR #160 y #164): túneles y BGP arriba, IP privada sí, DNS por reenvío no ([runbook](docs/runbooks/prueba-oficina-simulada-2026-11-26.md)) | ESTIMADO ~0.25 USD los 52 min encendida |
+| `onprem_probe_enabled` | VM sonda en dev que hace ping, DNS y HTTP hacia la oficina (exige `enable_onprem_simulation`) | Apagado. Encendida con la oficina el 26 nov; deja `PRUEBA-ONPREM` en la consola serie | Incluido arriba |
 
 Lo demás de la Fase 3: **Filestore** queda como módulo sin desplegar
 ([ADR 0019](docs/adr/0019-filestore-sin-desplegar.md)) y **no se construye un
@@ -776,8 +807,11 @@ plan` o un hallazgo de checkov (`scripts/llm-explicar-plan.sh`).
 - Medido el 26 nov ([evidencia](docs/runbooks/prueba-llm-token-2026-11-26.md)):
   401 sin token y con token falso; Ollama directo y el acceso desde fuera de la
   red de dev, no alcanzables; con token responde a **5.4 tokens/s** (sin GPU).
+  Repetido en el [ensayo](docs/runbooks/ensayo-video-2026-11-26.md): 401 / 401
+  y 5.5 tokens/s.
 - **No decide riesgos:** en la prueba, el modelo calificó como riesgo bajo una
-  regla de firewall abierta a internet. Sirve para explicar; mandan la revisión
+  regla de firewall abierta a internet, y en el ensayo inventó que el plan
+  desactivaba PITR (lo activa). Sirve para explicar; mandan la revisión
   humana, checkov y Conftest.
 - Deuda: sin TLS (HTTP dentro de la red de dev), sin rotación del token
   probada, sin GPU (cuota 0) y sin carga concurrente.
@@ -787,8 +821,8 @@ plan` o un hallazgo de checkov (`scripts/llm-explicar-plan.sh`).
 1. Pull request que ponga `default = true` en `llm_server_enabled`
    (`stages/5-workloads/envs/dev/variables.tf`). Al fusionarlo, el Apply lo
    crea (`workloads-dev` está en `TF_ROOTS`).
-2. Esperar unos **5 min 30 s** (medido el 26 nov, del merge al modelo
-   descargado). Usa 4 de las 12 vCPU: no lo enciendas con prod arriba.
+2. Esperar unos **4 min** (medido el 26 nov desde apagado: 3 min 52 s y
+   3 min 54 s del merge al arranque terminado; reemplazando la VM, 5 min 30 s). Usa 4 de las 12 vCPU: no lo enciendas con prod arriba.
 3. Credenciales del clúster de dev por su endpoint DNS (protegido con IAM;
    no hace falta abrir una IP) y correr el ejemplo:
 
@@ -816,6 +850,8 @@ gcloud container clusters get-credentials bnt-dev-app-gke --region us-central1 -
 - **Controles CIS:** [docs/cis/controles.md](docs/cis/controles.md).
   **Disponibilidad:** [docs/disponibilidad.md](docs/disponibilidad.md).
 - **Versionado de módulos (propuesta):** [docs/versionado-modulos.md](docs/versionado-modulos.md).
+- **Transferencia de conocimiento:** [docs/transferencia-conocimiento.md](docs/transferencia-conocimiento.md),
+  temario de 3 sesiones (no impartidas).
 
 **Decisiones (ADR).** Índice completo en [docs/adr/](docs/adr/README.md).
 
@@ -841,9 +877,12 @@ gcloud container clusters get-credentials bnt-dev-app-gke --region us-central1 -
 - [Simulacro de DR con carga](docs/runbooks/simulacro-dr-con-carga.md) (ejecutado el 26 nov; resultado en el levantamiento de prod)
 - [Rotar la llave de firma](docs/runbooks/rotar-llave-firma.md) (sin ensayar de punta a punta)
 - [Aplicar `1-org` y `4-projects`](docs/runbooks/aplicar-org-y-proyectos.md) (nunca ejecutado: falta organización)
+- [`terraform destroy` en dev](docs/runbooks/analisis-destroy-dev.md) (análisis y procedimiento; nunca ejecutado)
 
 **Evidencias**
 
+- [Ensayo de las escenas del video, 26 nov](docs/runbooks/ensayo-video-2026-11-26.md): verificar, CI, políticas, Apply, Drift, Build, Binary Authorization, Fase 3, inventario y LLM
+- [Oficina simulada: IP privada sí, DNS por reenvío no, 26 nov](docs/runbooks/prueba-oficina-simulada-2026-11-26.md)
 - [Levantamiento de prod, GitOps, cambio de digest, inventario y simulacro con carga, 25-26 nov](docs/runbooks/levantamiento-prod-2026-11-25.md) (con su [carpeta de evidencia](docs/runbooks/evidencia-2026-11-26/))
 - [Restauración de un respaldo de Cloud SQL en dev, 26 nov](docs/runbooks/prueba-restauracion-respaldo-2026-11-26.md)
 - [Servidor LLM privado con token, 26 nov](docs/runbooks/prueba-llm-token-2026-11-26.md)
@@ -851,7 +890,7 @@ gcloud container clusters get-credentials bnt-dev-app-gke --region us-central1 -
 - [Prueba de Binary Authorization, 22 nov](docs/runbooks/prueba-binary-authorization-2026-11-22.md)
 - [Prueba de GitOps en prod (en local), 23 nov](docs/runbooks/prueba-gitops-prod-2026-11-23.md)
 - Mediciones del pipeline: [22 nov](docs/runbooks/medicion-pipeline-2026-11-22.md), [23 nov](docs/runbooks/medicion-pipeline-2026-11-23.md), [completa, 23 nov](docs/runbooks/medicion-completa-2026-11-23.md) y [una corrida, 24 nov](docs/runbooks/medicion-una-corrida-2026-11-24.md) (con su [carpeta de evidencia](docs/runbooks/evidencia-2026-11-24/))
-- [Inventario de activos, 23 y 24 nov](docs/runbooks/inventario-activos-2026-11-23.md)
+- [Inventario de activos, 23, 24 y 26 nov](docs/runbooks/inventario-activos-2026-11-23.md)
 
 ## Reglas no negociables
 
