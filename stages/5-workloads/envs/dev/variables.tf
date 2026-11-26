@@ -78,7 +78,7 @@ variable "llm_server_enabled" {
 variable "onprem_probe_enabled" {
   description = "Crea la VM bnt-dev-app-onprem-probe, que prueba DNS, ping y HTTP hacia la oficina simulada y deja el resultado en la consola serie (marcador PRUEBA-ONPREM). false la borra."
   type        = bool
-  default     = false
+  default     = true # TEMPORAL: prueba de la oficina simulada (27 nov 2026); lo apaga el PR siguiente
 }
 
 variable "llm_model" {

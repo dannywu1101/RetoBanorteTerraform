@@ -7,7 +7,7 @@
 variable "enable_onprem_simulation" {
   description = "Crea una VPC bnt-sim-onprem-vpc (192.168.0.0/16) con su propia HA VPN contra el hub, para probar sin la oficina real. Cobra por hora por cada túnel."
   type        = bool
-  default     = false
+  default     = true # TEMPORAL: prueba de la oficina simulada (27 nov 2026); lo apaga el PR siguiente
 }
 
 # TODO(Banorte): IPs públicas del equipo VPN de la oficina.
