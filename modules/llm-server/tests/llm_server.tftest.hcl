@@ -127,6 +127,11 @@ run "arranque_instala_version_fijada_y_modelo" {
   }
 
   assert {
+    condition     = strcontains(google_compute_instance.this.metadata_startup_script, "map_hash_bucket_size 128;")
+    error_message = "Sin map_hash_bucket_size nginx rechaza la línea del token (\"Bearer <token>\" no cabe en 64 bytes)."
+  }
+
+  assert {
     # \b: "| sha256sum" no cuenta, "| sh" y "| bash" sí.
     condition     = !can(regex("\\|\\s*(sh|bash)\\b", google_compute_instance.this.metadata_startup_script))
     error_message = "Nunca se ejecuta un script descargado de internet."

@@ -103,6 +103,10 @@ rm -f /etc/nginx/sites-enabled/default
 umask 077
 cat > /etc/nginx/conf.d/llm-token.conf <<NGINX
 # Generado por el script de arranque. No editar: se reescribe en cada inicio.
+# "Bearer <token>" (55 caracteres) no cabe en el cubo por defecto de 64 bytes
+# de nginx: sin esta línea nginx rechaza la configuración (visto el 26 nov 2026,
+# "could not build map_hash, you should increase map_hash_bucket_size: 64").
+map_hash_bucket_size 128;
 map \$http_authorization \$llm_autorizado {
   default 0;
   "Bearer $LLM_TOKEN" 1;
