@@ -70,7 +70,7 @@ variable "deploy_from_pipeline" {
 variable "llm_server_enabled" {
   description = "Crea la VM del servidor de modelos de lenguaje. false la borra."
   type        = bool
-  default     = false
+  default     = true # TEMPORAL: ensayo del video (27 nov 2026); lo apaga el PR siguiente
 }
 
 # Sonda hacia la oficina simulada. Necesita enable_onprem_simulation = true en
