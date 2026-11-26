@@ -85,7 +85,7 @@ class PruebasResponder(unittest.TestCase):
 
     def test_anuncia_recursion_disponible_ra(self):
         # Cloud DNS reenvía a la oficina como a un resolvedor: descarta las
-        # respuestas sin RA (visto el 27 nov: las consultas llegaban y la VM de
+        # respuestas sin RA (visto el 26 nov: las consultas llegaban y la VM de
         # dev no resolvía). El servidor solo "resuelve" su zona, pero debe
         # contestar con RA como lo haría el DNS de la oficina.
         for nombre in ("host.oficina.bnt.internal", "noexiste.oficina.bnt.internal"):

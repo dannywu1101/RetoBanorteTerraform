@@ -57,7 +57,7 @@ def respuesta(consulta: bytes, fin_pregunta: int, rcode: int, respuestas: bytes,
     """Arma la respuesta: copia id, RD y la pregunta tal cual llegó; activa QR, AA y RA.
 
     RA: Cloud DNS reenvía a la oficina como a un resolvedor y descarta las
-    respuestas sin "recursión disponible" (comprobado en la prueba del 27 nov).
+    respuestas sin "recursión disponible" (comprobado en la prueba del 26 nov).
     """
     ident, flags = struct.unpack(">HH", consulta[:4])
     flags_resp = 0x8000 | 0x0400 | (flags & 0x0100) | 0x0080 | rcode
