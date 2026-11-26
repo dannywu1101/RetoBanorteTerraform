@@ -1,0 +1,65 @@
+#!/bin/bash
+# Sonda hacia la oficina simulada (generado por Terraform). Usa solo lo que trae
+# la imagen Debian 12 de GCE: bash, curl, python3, getent.
+# Reintenta cada ${interval} s hasta ${max_minutes} min y escribe en la consola
+# serie (la salida de este script va ahí) líneas con el marcador PRUEBA-ONPREM:
+#   gcloud compute instances get-serial-port-output <vm> --zone <zona> | grep PRUEBA-ONPREM
+
+NOMBRE="host.${domain}"
+INEXISTENTE="noexiste.${domain}."
+IP_ESPERADA="${host_ip}"
+CUERPO_ESPERADO="${body}"
+LIMITE=$((${max_minutes} * 60))
+
+log() { echo "PRUEBA-ONPREM $(date -u +%Y-%m-%dT%H:%M:%SZ) $*"; }
+uptime_s() { cut -d. -f1 /proc/uptime; }
+
+log "inicio prueba nombre=$NOMBRE ip_esperada=$IP_ESPERADA (resolvedor normal de la VM)"
+
+while :; do
+  fallas=""
+
+  # (a) Resolver con el resolvedor normal de la VM (servidor de metadatos), no el .53.
+  resuelta=$(getent ahostsv4 "$NOMBRE" 2>/dev/null | awk 'NR==1{print $1}')
+  [ "$resuelta" = "$IP_ESPERADA" ] || fallas="$fallas dns(resolvio='$resuelta')"
+
+  # (b) Ping por IP privada (si la imagen no trae ping, se omite y se dice).
+  if command -v ping >/dev/null 2>&1; then
+    ping -c 2 -W 3 "$IP_ESPERADA" >/dev/null 2>&1 || fallas="$fallas ping"
+  else
+    log "ping no existe en esta imagen: se omite"
+  fi
+
+  # (c) HTTP al host por nombre; se compara el cuerpo sin saltos de línea finales.
+  respuesta=$(curl -s --max-time 5 "http://$NOMBRE/" 2>/dev/null | tr -d '\r\n')
+  [ "$respuesta" = "$CUERPO_ESPERADO" ] || fallas="$fallas http(cuerpo='$respuesta')"
+
+  # (d) Negativa: un nombre de la zona sin registro debe dar NXDOMAIN
+  # (EAI_NONAME), no un fallo temporal (EAI_AGAIN) de un reenvío roto.
+  # Solo cuenta cuando lo positivo ya pasó.
+  if [ -z "$fallas" ]; then
+    python3 -c '
+import socket, sys
+try:
+    socket.getaddrinfo(sys.argv[1], None, socket.AF_INET)
+except socket.gaierror as e:
+    sys.exit(0 if e.errno == socket.EAI_NONAME else 11)
+sys.exit(12)
+' "$INEXISTENTE"
+    rc=$?
+    [ "$rc" -eq 0 ] || fallas="$fallas nxdomain(codigo=$rc)"
+  fi
+
+  if [ -z "$fallas" ]; then
+    log "dns=OK ping=OK http=OK nxdomain=OK"
+    log "RESULTADO=OK segundos_desde_arranque=$(uptime_s)"
+    exit 0
+  fi
+
+  log "intento fallido:$fallas"
+  if [ "$(uptime_s)" -ge "$LIMITE" ]; then
+    log "RESULTADO=FALLA $fallas segundos_desde_arranque=$(uptime_s)"
+    exit 1
+  fi
+  sleep ${interval}
+done

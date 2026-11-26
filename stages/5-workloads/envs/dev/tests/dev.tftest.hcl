@@ -478,3 +478,67 @@ run "service_account_user_por_cuenta_para_la_cuenta_de_apply" {
     error_message = "La cuenta de apply debe salir del estado de 0-bootstrap."
   }
 }
+
+# --- Sonda hacia la oficina simulada ---
+
+run "sonda_onprem_apagada_por_defecto" {
+  command = plan
+
+  # Explícito: un PR de prueba puede encenderla un rato.
+  variables {
+    onprem_probe_enabled = false
+  }
+
+  assert {
+    condition     = length(google_compute_instance.onprem_probe) == 0 && length(google_service_account.onprem_probe) == 0 && output.onprem_probe_instance == null
+    error_message = "La sonda de la oficina simulada debe estar apagada por defecto (ni VM ni cuenta)."
+  }
+}
+
+run "sonda_onprem_encendida" {
+  command = plan
+
+  variables {
+    onprem_probe_enabled = true
+  }
+
+  assert {
+    condition     = length(google_compute_instance.onprem_probe) == 1 && google_compute_instance.onprem_probe[0].name == "bnt-dev-app-onprem-probe" && output.onprem_probe_instance == "bnt-dev-app-onprem-probe"
+    error_message = "La sonda debe llamarse bnt-dev-app-onprem-probe."
+  }
+
+  assert {
+    condition     = length(google_compute_instance.onprem_probe[0].network_interface[0].access_config) == 0
+    error_message = "La sonda no puede tener IP pública."
+  }
+
+  assert {
+    condition     = google_compute_instance.onprem_probe[0].shielded_instance_config[0].enable_secure_boot && google_compute_instance.onprem_probe[0].shielded_instance_config[0].enable_vtpm && google_compute_instance.onprem_probe[0].shielded_instance_config[0].enable_integrity_monitoring
+    error_message = "La sonda debe ser Shielded VM."
+  }
+
+  assert {
+    condition     = google_compute_instance.onprem_probe[0].boot_disk[0].initialize_params[0].type == "pd-standard" && endswith(google_compute_instance.onprem_probe[0].boot_disk[0].kms_key_self_link, "/cryptoKeys/gke")
+    error_message = "Disco pd-standard (sin cuota de SSD) cifrado con la llave gke de dev."
+  }
+
+  assert {
+    condition     = google_compute_instance.onprem_probe[0].machine_type == "e2-micro" && google_compute_instance.onprem_probe[0].metadata["enable-oslogin"] == "TRUE" && google_compute_instance.onprem_probe[0].metadata["block-project-ssh-keys"] == "TRUE" && google_compute_instance.onprem_probe[0].metadata["serial-port-enable"] == "FALSE"
+    error_message = "e2-micro con OS Login, sin llaves SSH de proyecto y sin consola serie interactiva."
+  }
+
+  assert {
+    condition     = alltrue([for k in ["env", "app", "owner", "cost_center", "managed_by"] : contains(keys(google_compute_instance.onprem_probe[0].labels), k)])
+    error_message = "La sonda debe llevar las 5 etiquetas obligatorias."
+  }
+
+  assert {
+    condition     = length(google_service_account_iam_member.onprem_probe_apply_act_as) == 1
+    error_message = "La cuenta de apply debe poder actuar como la cuenta de la sonda."
+  }
+
+  assert {
+    condition     = strcontains(google_compute_instance.onprem_probe[0].metadata_startup_script, "PRUEBA-ONPREM") && strcontains(google_compute_instance.onprem_probe[0].metadata_startup_script, "host.oficina.bnt.internal")
+    error_message = "El script de arranque debe correr la prueba y marcar sus líneas con PRUEBA-ONPREM."
+  }
+}

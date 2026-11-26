@@ -64,7 +64,7 @@ Documentos relacionados: [plan de IPs](plan-ip.md) ·
 |---|---|---|
 | Etapa `0-bootstrap` (bucket de estado remoto). Mientras tanto se usa backend local. | Equipo | Migrar a `backend.tf.example` |
 | `terraform plan` y `apply` contra GCP real | Equipo | Proyecto sandbox y credenciales |
-| Servidor DNS en `192.168.0.53` y host de prueba en la VPC simulada | Equipo | Criterio "una VM en prod alcanza on-prem y resuelve su DNS" |
+| Servidor DNS en `192.168.0.53` y host de prueba en la VPC simulada. **Existen como código, apagados por defecto, sin probar:** `envs/shared/onprem-sim-hosts.tf` (VMs `bnt-sim-onprem-dns` y `bnt-sim-onprem-host`, bajo `enable_onprem_simulation`) y la sonda `bnt-dev-app-onprem-probe` (`onprem_probe_enabled` en `5-workloads/envs/dev`). Falta aplicarlos y medir. | Equipo | Criterio "una VM en prod alcanza on-prem y resuelve su DNS" |
 | Rangos de GKE para la DR de prod en us-east4 | Equipo (Guillermo) | Simulacro de DR |
 | ~~Decidir cómo proteger la clave de la VPN en el estado~~ Decidido el 25 nov 2026: opción 1 con deuda | Danny (seguridad) | [ADR 0005](../adr/0005-secreto-vpn-en-estado.md), sección "Cierre" |
 | Confirmar si el reenvío DNS entrante del hub necesita regla de firewall para el puerto 53 | Equipo | Pruebas de DNS desde la oficina |

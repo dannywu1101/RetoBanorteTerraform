@@ -19,8 +19,8 @@ module "hub" {
   subnets    = var.hub_subnets
 
   onprem_cidrs       = var.onprem_cidrs
-  onprem_dns_domain  = var.onprem_dns_domain
-  onprem_dns_servers = var.onprem_dns_servers
+  onprem_dns_domain  = local.effective_dns_domain
+  onprem_dns_servers = local.effective_dns_servers
 
   router_asn     = var.router_asn
   googleapis_vip = var.googleapis_vip

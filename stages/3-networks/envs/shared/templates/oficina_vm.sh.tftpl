@@ -1,0 +1,32 @@
+#!/bin/bash
+# VM de la oficina simulada (generado por Terraform). La VPC simulada no tiene
+# NAT ni internet: no se instala nada, solo se usa python3 de la imagen.
+# El código del servidor va incrustado en base64 (no se descarga).
+set -eu
+
+install -d -m 0755 /opt/oficina
+echo '${script_b64}' | base64 -d > /opt/oficina/${script_name}
+
+# StandardOutput=journal+console manda cada línea registrada (marcador
+# ${marker}) al diario y a la consola serie. Se lee con:
+#   gcloud compute instances get-serial-port-output <vm> --zone <zona>
+cat > /etc/systemd/system/${unit}.service <<'UNIT'
+[Unit]
+Description=${description}
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStart=/usr/bin/python3 -I -u /opt/oficina/${script_name} ${args}
+Restart=always
+StandardOutput=journal+console
+StandardError=journal+console
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+
+systemctl daemon-reload
+systemctl enable ${unit}.service
+systemctl restart ${unit}.service
+echo "${marker} servicio ${unit} instalado"

@@ -55,8 +55,8 @@ output "onprem_cidrs" {
 }
 
 output "onprem_dns_domain" {
-  description = "Dominio DNS on-prem, o null si aún no se define."
-  value       = var.onprem_dns_domain
+  description = "Dominio DNS que el hub reenvía a on-prem (el real, o el de la oficina simulada si está encendida), o null si no hay."
+  value       = local.effective_dns_domain
 }
 
 output "onprem_forwarding_zone_name" {
@@ -90,5 +90,8 @@ output "onprem_sim" {
     network_self_link = google_compute_network.sim[0].self_link
     subnet_self_link  = google_compute_subnetwork.sim[0].self_link
     subnet_cidr       = google_compute_subnetwork.sim[0].ip_cidr_range
+    dns_ip            = local.sim_dns_ip
+    host_ip           = local.sim_host_ip
+    dns_domain        = var.sim_dns_domain
   } : null
 }

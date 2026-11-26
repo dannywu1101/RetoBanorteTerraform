@@ -73,6 +73,14 @@ variable "llm_server_enabled" {
   default     = false
 }
 
+# Sonda hacia la oficina simulada. Necesita enable_onprem_simulation = true en
+# 3-networks/shared. Cuesta unos centavos por hora mientras existe.
+variable "onprem_probe_enabled" {
+  description = "Crea la VM bnt-dev-app-onprem-probe, que prueba DNS, ping y HTTP hacia la oficina simulada y deja el resultado en la consola serie (marcador PRUEBA-ONPREM). false la borra."
+  type        = bool
+  default     = false
+}
+
 variable "llm_model" {
   description = "Modelo de Ollama que sirve la VM. Cambiarlo recrea la VM."
   type        = string
