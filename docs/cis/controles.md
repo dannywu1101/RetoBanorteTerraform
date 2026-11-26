@@ -2,6 +2,8 @@
 
 Borrador del 23 de noviembre de 2026. Revisado control por control el 24 de noviembre de 2026 contra `origin/main` (commit `c51de71`). Alcance: `modules/` y `stages/`. **Actualizado el 25 de noviembre de 2026 contra `origin/main` (commit `f59d13b`):** los PR #88 a #92, #98 y #101 ya están fusionados. Las filas de los 6 controles que seguían en "no cumple" (1.5, 1.6, 1.8, 2.2, 2.3 y 4.11) se revisaron otra vez, con sus líneas. **1.6 y 1.8 pasan a "cumple en el código" con el PR #121, abierto al escribir: no está fusionado ni aplicado.** Lo que no se cierra está en el [ADR 0022](../adr/0022-controles-cis-que-no-se-cierran.md).
 
+> **Actualización (26 nov 2026):** el PR #121 se fusionó el 25 nov y su Apply creó los permisos por cuenta en el pipeline. Quitar el rol de proyecto requiere aplicar `0-bootstrap` en local, **pendiente**. Donde abajo dice "sin fusionar al escribir" o "abierto al escribir", léase fusionado. Conteo vigente: 44 cumplen en el código, 4 no cumplen, 27 no aplican.
+
 ## Qué es y qué no es este documento
 
 - Es **análisis estático del código** de Terraform: una lectura del código, más una corrida de checkov. Solo afirma lo que **está escrito en Terraform**.
