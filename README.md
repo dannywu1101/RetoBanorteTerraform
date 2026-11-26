@@ -212,7 +212,7 @@ en que hay que hacerlo. Resumen para la entrega: [docs/ENTREGA.md](docs/ENTREGA.
 | `3-networks/shared` (hub) desde cero | Pipeline | sin dato | **No medido**: el hub nunca se destruyó | — |
 | `3-networks/dev` desde cero | Pipeline | sin dato | **No medido**. Referencia: la red de qa, mismo módulo, 1 min 36 s | [una corrida, 24 nov](docs/runbooks/medicion-una-corrida-2026-11-24.md) |
 | `6-observability` desde cero | Pipeline | sin dato | **No medido** | — |
-| `5-workloads/dev` (14 recursos: GKE, bucket, cuentas; sin Cloud SQL) | Pipeline | 4 min 34 s a 7 min 36 s (job `workloads-dev`, 3 corridas); el 22 nov la corrida entera tardó 5 min 58 s | **Medido**. Lo que varía es el clúster | [una corrida, 24 nov](docs/runbooks/medicion-una-corrida-2026-11-24.md), [completa, 23 nov](docs/runbooks/medicion-completa-2026-11-23.md), [pipeline, 22 nov](docs/runbooks/medicion-pipeline-2026-11-22.md) |
+| `5-workloads/dev` (14 recursos: GKE, bucket, cuentas; sin Cloud SQL) | Pipeline | 4 min 34 s a 7 min 36 s (job `workloads-dev`, 3 corridas); 4 min 53 s el 23 nov; el 22 nov la corrida entera tardó 5 min 58 s | **Medido**. Lo que varía es el clúster | [una corrida, 24 nov](docs/runbooks/medicion-una-corrida-2026-11-24.md), [completa, 23 nov](docs/runbooks/medicion-completa-2026-11-23.md), [pipeline, 22 nov](docs/runbooks/medicion-pipeline-2026-11-22.md) |
 | `5-workloads/dev` con el servidor LLM (18 recursos; sin Cloud SQL) | Pipeline | 8 min 1 s (corrida completa: 9 min 15 s) | **Medido** | [pipeline, 23 nov](docs/runbooks/medicion-pipeline-2026-11-23.md) |
 | Cloud SQL de dev desde cero | Pipeline | sin dato | **No medido**. Referencia: el de prod con HA, 3 min 36 s y 3 min 37 s | [levantamiento, 25-26 nov](docs/runbooks/levantamiento-prod-2026-11-25.md) |
 | `3-networks/qa` (20 recursos) | Pipeline | 1 min 36 s | **Medido** | [una corrida, 24 nov](docs/runbooks/medicion-una-corrida-2026-11-24.md) |
@@ -221,6 +221,8 @@ en que hay que hacerlo. Resumen para la entrega: [docs/ENTREGA.md](docs/ENTREGA.
 | **Cómputo y datos de prod (19 recursos: GKE, Cloud SQL con HA, réplica en us-east4)** | Pipeline | **11 min 21 s** (GKE 7 min 38 s; Cloud SQL con HA 3 min 37 s; réplica 7 min 31 s) | **Medido** el 25 nov. El 24 nov: 18 recursos en 11 min 28 s | [levantamiento, 25-26 nov](docs/runbooks/levantamiento-prod-2026-11-25.md) |
 | **Clúster de DR en us-east4 + GitOps (14 recursos)** | Pipeline | **5 min 5 s** (clúster de DR 4 min 18 s) | **Medido** el 25-26 nov (corrida 45721979484) | [levantamiento, 25-26 nov](docs/runbooks/levantamiento-prod-2026-11-25.md) |
 | Aprobaciones de prod | Personas | 50 s y 52 s (24 nov); 1 min 16 s, 10 min 6 s y 51 s (25-26 nov) | **Medido**, siempre con 1 sola persona que además lanzó la corrida | [una corrida](docs/runbooks/medicion-una-corrida-2026-11-24.md), [levantamiento](docs/runbooks/levantamiento-prod-2026-11-25.md) |
+| Tramo dev + qa hasta pedir la primera aprobación de prod | Pipeline | 7 min 48 s a 10 min 40 s (3 corridas) | **Medido** el 24 nov | [una corrida, 24 nov](docs/runbooks/medicion-una-corrida-2026-11-24.md) |
+| dev + qa + prod (73 recursos), con prod aplicado en local | Pipeline + local | 20 min 21 s | **Medido** el 23 nov | [completa, 23 nov](docs/runbooks/medicion-completa-2026-11-23.md) |
 | **dev + qa + prod en una corrida (73 recursos)** | Pipeline | **22 min 32 s de reloj; 20 min 50 s de máquina** | **Medido** el 24 nov, con los límites de abajo | [una corrida, 24 nov](docs/runbooks/medicion-una-corrida-2026-11-24.md) |
 | Destruir prod (en local) | Local | clústeres de prod y de DR 4 min 56 s cada uno, en paralelo; base principal 1 min 21 s | **Medido** el 26 nov | [levantamiento, 25-26 nov](docs/runbooks/levantamiento-prod-2026-11-25.md#7-destrucción-y-limpieza) |
 | **Todo desde cero en un proyecto nuevo** | Pipeline + local | cerca de 40 min de máquina | **Estimado**; solo un proyecto nuevo lo confirma | [una corrida, 24 nov](docs/runbooks/medicion-una-corrida-2026-11-24.md) |
@@ -231,6 +233,7 @@ en que hay que hacerlo. Resumen para la entrega: [docs/ENTREGA.md](docs/ENTREGA.
 |---|---|---|---|
 | Build con el clúster sin nodo (construir, escanear, firmar, desplegar en dev, publicar paquete) | 4 min 0 s | **Medido** el 23 nov | [pipeline, 23 nov](docs/runbooks/medicion-pipeline-2026-11-23.md) |
 | Build con el pod ya corriendo | 51 s a 1 min 9 s (3 corridas) | **Medido** el 23 nov (sin runbook propio) | `scripts/demo-build.sh` |
+| GitOps en prod aplicado en local: del inicio a la app corriendo | unos 10 min | **Medido** el 23 nov, en local | [GitOps en prod, 23 nov](docs/runbooks/prueba-gitops-prod-2026-11-23.md) |
 | **Cambio de digest en prod por GitOps** (PR #129) | Apply de 18 s y **37 s** desde el fin del Apply hasta el pod nuevo listo | **Medido** el 26 nov | [levantamiento, 25-26 nov](docs/runbooks/levantamiento-prod-2026-11-25.md#3-cambio-de-digest-paso-b) |
 | Primera sincronización de GitOps en prod | sin dato válido | **No válido**: quedó 1 h bloqueada por cuota de SSD | igual, sección 2 |
 | **Simulacro con carga: RTO de la aplicación** (primera respuesta 2xx en us-east4) | **87.7 s** | **Medido** el 26 nov | [levantamiento, sección 5](docs/runbooks/levantamiento-prod-2026-11-25.md#5-simulacro-de-dr-con-carga-paso-c) |
@@ -249,8 +252,9 @@ cero"**. Sus límites:
 1. La aprobación se redujo a 1 persona que además lanzó la corrida
    (`PROD_MIN_APPROVALS=1` y `PROD_ALLOW_SELF_APPROVAL=true`). No demuestra el
    flujo con 2 aprobaciones de personas distintas.
-2. La red de prod partió sin 3 de sus recursos: Google no suelta la conexión de
-   Private Service Access tras borrar Cloud SQL, y esos 3 ya existían.
+2. 3 recursos de la red de prod (VPC vacía, rango y conexión de Private
+   Service Access) ya existían al empezar: Google no los suelta tras borrar
+   Cloud SQL.
 3. `0-bootstrap`, KMS, la red del hub y de dev, Cloud SQL de dev y
    observabilidad ya existían.
 4. El 24 nov no se desplegó la aplicación. El 25-26 nov sí (por GitOps), pero
@@ -267,10 +271,11 @@ cero"**. Sus límites:
   llaves. Ese `owner` personal se queda, con una alerta cada vez que se usa
   ([ADR 0025](docs/adr/0025-owner-personal-con-alerta.md)).
 - Cuotas: el sandbox tiene 12 vCPU en total y 250 GB de SSD por región.
-  **Para levantar prod hay que destruir antes el clúster de dev** (o quitar
-  `workloads-dev` de `TF_ROOTS`): Autopilot puede dejar un nodo de dev vivo
-  aunque la demo esté en 0 réplicas, y ese nodo bloqueó 1 h a Config Sync el
-  25 nov. El servidor LLM usa 4 de las 12 vCPU: no cabe junto con prod.
+  **Para levantar prod hay que destruir antes el clúster de dev y quitar
+  `workloads-dev` de `TF_ROOTS`** (quitarla sola no borra nada: solo evita que
+  el siguiente Apply lo vuelva a crear). Autopilot puede dejar un nodo de dev
+  vivo aunque la demo esté en 0 réplicas, y ese nodo bloqueó 1 h a Config Sync
+  el 25 nov. El servidor LLM usa 4 de las 12 vCPU: no cabe junto con prod.
 - **Sin probar en un proyecto nuevo:** si el primer apply falla porque una API
   base no está habilitada, hay que habilitarla a mano y documentarlo como
   excepción (regla 6). Los agentes de servicio de Google pueden tardar en
@@ -463,8 +468,8 @@ Para conectar la VPN real, el secreto se carga con el
 
 ### 6. Encender prod
 
-1. Destruye antes el clúster de dev o quita `"workloads-dev"` de `TF_ROOTS`
-   (cuota de SSD; ver Requisitos).
+1. Destruye antes el clúster de dev (en local) y quita `"workloads-dev"` de
+   `TF_ROOTS` para que el Apply no lo recree (cuota de SSD; ver Requisitos).
 2. Agrega `"prod"` y `"workloads-prod"` a `TF_ROOTS` y pon `PROD_APPROVERS`.
    **Ojo:** con `prod` en `TF_ROOTS`, fusionar *cualquier* PR que dispare el
    Apply levanta prod con lo que haya en `main` (pasó con el PR #121).
@@ -496,16 +501,22 @@ Medido el 25-26 nov: red 22 recursos en 1 min 9 s; cómputo y datos 19 en
 
 Detalle en la [limpieza del 26 nov](docs/runbooks/levantamiento-prod-2026-11-25.md#7-destrucción-y-limpieza).
 
-**Interruptores de prod**, en `stages/5-workloads/envs/prod/variables.tf`,
-cada uno por pull request (salvo Backup and DR, que es la variable del repo
-`PROD_BACKUP_DR`):
+**Interruptores de prod.** Dos van por pull request, en
+`stages/5-workloads/envs/prod/variables.tf`:
 
 | Variable | Por defecto | Qué hace |
 |---|---|---|
 | `gitops_package_digest` | `null` | Digest del paquete de manifiestos que Config Sync aplica en prod |
 | `dr_cluster_enabled` | `false` | Clúster de DR en us-east4. Se encendió el 25 nov (PR #125) y se apagó (PR #131) |
-| `dns_endpoint_external_access` | `false` | Endpoint DNS de los clústeres de prod. El pipeline lo pone con `PROD_DNS_ENDPOINT` |
-| `backup_dr_enabled` | `false` | Backup and DR para Cloud SQL de prod. El pipeline lo pone con `PROD_BACKUP_DR`; nunca encendido |
+
+Otros dos **solo** se cambian con una variable del repositorio: el workflow
+Apply exporta siempre su valor (`false` si la variable no existe), así que un
+PR que cambie el valor por defecto no tiene efecto en el pipeline.
+
+| Variable de Terraform | Variable del repo | Qué hace |
+|---|---|---|
+| `dns_endpoint_external_access` | `PROD_DNS_ENDPOINT` | Endpoint DNS (con IAM) de los clústeres de prod |
+| `backup_dr_enabled` (en `backup.tf`) | `PROD_BACKUP_DR` | Backup and DR para Cloud SQL de prod; nunca encendido |
 
 Acceso de emergencia a prod fuera del pipeline (break-glass): [ADR 0024](docs/adr/0024-acceso-de-emergencia-a-prod.md)
 y [runbook](docs/runbooks/acceso-emergencia-prod.md), **nunca ensayado**.
@@ -663,13 +674,18 @@ objetivo 2): con `--estricto` saldría con 1 hasta enseñarle esos casos.
 
 ### Entrar al clúster de dev
 
-El plano de control está cerrado a internet. Para usar `kubectl` hay que abrir
-tu IP (`/32`) de forma temporal con `master_authorized_cidrs`; el procedimiento
-está en la [prueba de Binary Authorization](docs/runbooks/prueba-binary-authorization-2026-11-22.md).
+El endpoint por IP del plano de control está cerrado a internet (0 redes
+autorizadas). En dev está abierto el **endpoint DNS**, protegido con IAM
+([ADR 0013](docs/adr/0013-despliegue-por-endpoint-dns.md)); es el que usan el
+Build y `scripts/llm-explicar-plan.sh`:
 
 ```bash
-gcloud container clusters get-credentials bnt-dev-app-gke --region us-central1
+gcloud container clusters get-credentials bnt-dev-app-gke --region us-central1 --dns-endpoint
 ```
+
+La otra vía es abrir tu IP (`/32`) de forma temporal con
+`master_authorized_cidrs`, por pull request; el procedimiento está en la
+[prueba de Binary Authorization](docs/runbooks/prueba-binary-authorization-2026-11-22.md).
 
 Ver el pod de la demo:
 
@@ -773,8 +789,12 @@ plan` o un hallazgo de checkov (`scripts/llm-explicar-plan.sh`).
    crea (`workloads-dev` está en `TF_ROOTS`).
 2. Esperar unos **5 min 30 s** (medido el 26 nov, del merge al modelo
    descargado). Usa 4 de las 12 vCPU: no lo enciendas con prod arriba.
-3. Con acceso al clúster de dev (contexto de `kubectl` de `bnt-dev-app-gke`),
-   correr el ejemplo:
+3. Credenciales del clúster de dev por su endpoint DNS (protegido con IAM;
+   no hace falta abrir una IP) y correr el ejemplo:
+
+```bash
+gcloud container clusters get-credentials bnt-dev-app-gke --region us-central1 --dns-endpoint
+```
 
 ```bash
 ./scripts/llm-explicar-plan.sh
