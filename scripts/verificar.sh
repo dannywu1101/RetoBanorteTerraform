@@ -5,11 +5,13 @@
 #   3. terraform test donde haya carpeta tests/
 #   4. tflint (con el plugin google)
 #   5. checkov
+#   6. conftest: formato y pruebas de las reglas de policies/
 #
 # Uso (desde cualquier carpeta):
 #   ./scripts/verificar.sh            # todo
 #   ./scripts/verificar.sh test       # solo terraform test
 #   ./scripts/verificar.sh lint       # solo fmt, tflint y checkov
+#   ./scripts/verificar.sh politicas  # solo las pruebas de policies/
 
 set -uo pipefail
 
@@ -82,11 +84,25 @@ paso_checkov() {
   fi
 }
 
+# Las reglas se evalúan sobre el plan en el workflow Políticas; aquí solo se
+# prueban con sus casos (no hace falta GCP).
+paso_politicas() {
+  echo "== conftest (policies/)"
+  if ! command -v conftest >/dev/null; then falla "conftest no está instalado"; return; fi
+  if ! conftest fmt --check policies >/dev/null; then
+    falla "formato de Rego (corrige con: conftest fmt policies)"
+  fi
+  if salida=$(conftest verify -p policies --no-color 2>&1); then ok "$(echo "$salida" | tail -1)"; else
+    falla "conftest verify"; echo "$salida" | sed 's/^/        /'
+  fi
+}
+
 case "$QUE" in
   test) paso_test ;;
   lint) paso_fmt; paso_tflint; paso_checkov ;;
-  todo) paso_fmt; paso_validate; paso_test; paso_tflint; paso_checkov ;;
-  *) echo "Uso: $0 [todo|test|lint]"; exit 2 ;;
+  politicas) paso_politicas ;;
+  todo) paso_fmt; paso_validate; paso_test; paso_tflint; paso_checkov; paso_politicas ;;
+  *) echo "Uso: $0 [todo|test|lint|politicas]"; exit 2 ;;
 esac
 
 echo
