@@ -70,7 +70,7 @@ variable "deploy_from_pipeline" {
 variable "llm_server_enabled" {
   description = "Crea la VM del servidor de modelos de lenguaje. false la borra."
   type        = bool
-  default     = true # ensayo de la demo del 26 nov 2026; se apaga con otro PR
+  default     = false
 }
 
 variable "llm_model" {
