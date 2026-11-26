@@ -84,7 +84,7 @@ Verificado contra el código (`archivo:línea` sobre `04f80bb`).
 | # | Pieza | ¿Queda? | Por qué | Código |
 |---|---|---|---|---|
 | 1 | **Conexión y rango de PSA** de `bnt-dev-net-spoke-vpc`, y con ellos la VPC | **Sí, horas.** Es lo más probable | Google no libera la conexión de `servicenetworking` hasta horas después de borrar Cloud SQL; mientras tanto el borrado de la conexión falla, y el rango y la VPC no se pueden borrar. Pasó tres veces en prod. El módulo no fija `deletion_policy` en la conexión (usa el borrado normal) | `modules/network-spoke/main.tf:132-152` |
-| 2 | **Nombre de la instancia de Cloud SQL** | No es un recurso, pero bloquea | GCP no deja reusar el nombre de una instancia borrada durante unos 7 días. **dev no tiene variable de sufijo**: `module "sql"` no pasa `name_suffix` (`stages/5-workloads/envs/dev/main.tf:106-120`), el nombre queda fijo en `bnt-dev-app-sql` (`modules/cloud-sql/main.tf:6`). prod sí la tiene (`stages/5-workloads/envs/prod/variables.tf:19`, `main.tf:120`, `TF_VAR_sql_name_suffix` en `apply.yml:53`). El sufijo `restore` también está usado | ver sección 6 |
+| 2 | **Nombre de la instancia de Cloud SQL** | No es un recurso, pero bloquea | GCP no deja reusar el nombre de una instancia borrada durante unos 7 días. **dev no tiene variable de sufijo**: `module "sql"` no pasa `name_suffix` (`stages/5-workloads/envs/dev/main.tf:106-120`), el nombre queda fijo en `bnt-dev-app-sql` (`modules/cloud-sql/main.tf:6`). prod sí la tiene (`stages/5-workloads/envs/prod/variables.tf:19`, `main.tf:120`, `TF_VAR_sql_name_suffix` en el `env:` de todo `apply.yml`, línea 53). El sufijo `restore` también está usado | ver sección 6 |
 | 3 | Protección contra borrado | No, en dev | `deletion_protection` vale `false` por defecto en dev (`stages/5-workloads/envs/dev/variables.tf:17-21`) y se pasa a GKE (`main.tf:75`), Cloud SQL (`main.tf:118`) y Cloud Run (`run.tf:32`). El pipeline no la cambia: `apply.yml` no define `TF_VAR_deletion_protection`. Ojo: el módulo `gke` la tiene en `true` por defecto (`modules/gke/variables.tf:105-109`); dev la sobrescribe. El módulo `cloud-sql` no usa `deletion_protection_enabled` (la protección del lado de la API) | `grep -rn deletion_protection_enabled modules/cloud-sql` sin resultados |
 | 4 | Objetos del bucket de datos | No en el proyecto; sí en la factura 7 días | `force_destroy = !var.deletion_protection` (`stages/5-workloads/envs/dev/main.tf:129`), así que con `false` Terraform vacía y borra el bucket. Sin `retention_policy` en dev, nada lo impide (`modules/storage/variables.tf:75-77`). El bucket tiene borrado suave de 7 días: los objetos borrados se cobran ese tiempo. El nombre se pudo volver a crear en las recreaciones del 22 al 24 nov | `modules/storage/main.tf:16` |
 | 5 | Llaves de KMS | No aplica | Viven en `2-security` (keyring `bnt-dev-sec-usc1-kr`), no en dev. No se pueden borrar | `stages/2-security/main.tf:56` |
@@ -256,11 +256,21 @@ salidas:
 | Opción | Qué pide | Costo |
 |---|---|---|
 | Esperar unos 7 días | Nada | dev sin base esa semana |
-| PR que agregue `sql_name_suffix` a dev, igual que prod | `variable "sql_name_suffix"` en `stages/5-workloads/envs/dev/variables.tf` (mismo formato que `prod/variables.tf:19`), `name_suffix = var.sql_name_suffix` en `module "sql"` y una prueba en `stages/5-workloads/envs/dev/tests/dev.tftest.hcl`. Valor nuevo, ni vacío ni `restore` | ESTIMADO 30 min de código y pruebas |
+| PR que agregue un sufijo propio de dev, **con otro nombre que el de prod** | Una variable nueva, p. ej. `dev_sql_name_suffix`, en `stages/5-workloads/envs/dev/variables.tf`, `name_suffix = var.dev_sql_name_suffix` en `module "sql"` y una prueba en `stages/5-workloads/envs/dev/tests/dev.tftest.hcl`. Su default es el sufijo nuevo (ni vacío ni `restore`) | ESTIMADO 30 min de código y pruebas |
 
-Ojo con el sufijo por defecto: si el PR fija uno nuevo en el código, ese
-merge **reemplaza** la base de dev que exista en ese momento (cambia el
-nombre). El default debe ser `""` y el sufijo se pasa solo al recrear.
+**Trampa: no llamarla `sql_name_suffix`.** Los cuatro workflows ponen
+`TF_VAR_sql_name_suffix: ${{ vars.PROD_SQL_NAME_SUFFIX }}` en el `env:` de
+**todo el workflow**, no solo del job de prod (`apply.yml:53`, `drift.yml:26`,
+`ci.yml:85`, `politicas.yml:47`). Terraform lee `TF_VAR_x` en cualquier raíz
+que declare `x`: si dev declarara `sql_name_suffix`, el siguiente
+levantamiento de prod con `PROD_SQL_NAME_SUFFIX` definido renombraría la base
+de dev, es decir, la **reemplazaría** (y en dev `deletion_protection` es
+`false`: se borraría con sus datos).
+
+El sufijo va como default en el código, en el mismo PR que recrea dev: en ese
+momento la instancia vieja ya no existe, así que el cambio de nombre no
+reemplaza nada. Si se fusionara con la base de dev todavía viva, la
+reemplazaría: el PR solo se fusiona después del paso 4.
 
 ### Cómo recrear
 
@@ -303,6 +313,7 @@ no tener dev ese tiempo.
   (`modules/network-spoke/main.tf:146`) deja la conexión en GCP y el destroy
   termina, pero entonces **sí** queda un huérfano a propósito. No se ha
   probado; decisión de diseño pendiente.
-- Variable `sql_name_suffix` en dev y qa (sección 6).
+- Sufijo propio de Cloud SQL en dev y qa, con un nombre de variable que no
+  coincida con el `TF_VAR_sql_name_suffix` de los workflows (sección 6).
 - Un workflow de destroy para dev, con aprobación, para que no sea un paso en
   local.
