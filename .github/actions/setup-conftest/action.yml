@@ -1,0 +1,35 @@
+# Instala Conftest (políticas como código con OPA/Rego) fijado por versión y
+# comprobado por SHA-256 contra el checksums.txt publicado en la versión.
+# Para subir de versión: cambiar las dos entradas con los valores de
+# https://github.com/open-policy-agent/conftest/releases (archivo checksums.txt,
+# línea del tarball Linux_x86_64).
+name: setup-conftest
+description: Instala Conftest fijado por versión y checksum.
+
+inputs:
+  version:
+    description: Versión de Conftest, sin la v
+    default: "0.71.1"
+  sha256:
+    description: SHA-256 de conftest_<versión>_Linux_x86_64.tar.gz
+    default: "c3f6b2a753bd56e377a1e51a95ae3e057f926f2e9139f7d5b5dfbbaf810f7985"
+
+runs:
+  using: composite
+  steps:
+    - name: Instalar Conftest
+      shell: bash
+      env:
+        VERSION: ${{ inputs.version }}
+        SHA256: ${{ inputs.sha256 }}
+      run: |
+        set -euo pipefail
+        dir="$RUNNER_TEMP/conftest"
+        mkdir -p "$dir"
+        archivo="conftest_${VERSION}_Linux_x86_64.tar.gz"
+        curl -sSfL -o "$dir/$archivo" \
+          "https://github.com/open-policy-agent/conftest/releases/download/v${VERSION}/${archivo}"
+        echo "${SHA256}  $dir/$archivo" | sha256sum -c -
+        tar -xzf "$dir/$archivo" -C "$dir" conftest
+        echo "$dir" >> "$GITHUB_PATH"
+        "$dir/conftest" --version
