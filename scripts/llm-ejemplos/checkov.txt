@@ -1,0 +1,28 @@
+# EJEMPLO SINTÉTICO: hallazgo inventado de checkov para la demo del servidor
+# LLM privado (scripts/llm-explicar-plan.sh). No viene de ninguna corrida real:
+# archivo, recurso y líneas son ficticios.
+
+Check: CKV_GCP_6: "Ensure all Cloud SQL database instance requires all incoming connections to use SSL"
+	FAILED for resource: module.demo.google_sql_database_instance.main
+	File: /modules/ejemplo-sql/main.tf:12-31
+
+		12 | resource "google_sql_database_instance" "main" {
+		13 |   name             = "ejemplo-sql"
+		14 |   database_version = "POSTGRES_18"
+		15 |   region           = "us-central1"
+		16 |
+		17 |   settings {
+		18 |     tier = "db-custom-2-7680"
+		19 |
+		20 |     ip_configuration {
+		21 |       ipv4_enabled    = false
+		22 |       private_network = var.network_id
+		23 |       ssl_mode        = "ALLOW_UNENCRYPTED_AND_ENCRYPTED"
+		24 |     }
+		25 |
+		26 |     backup_configuration {
+		27 |       enabled                        = true
+		28 |       point_in_time_recovery_enabled = true
+		29 |     }
+		30 |   }
+		31 | }
