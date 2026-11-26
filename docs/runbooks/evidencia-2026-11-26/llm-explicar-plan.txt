@@ -1,0 +1,30 @@
+== Preparando el pod temporal llm-explicar-1795685513 en dev
+== Pidiendo la explicación al modelo llama3.2:3b (IP privada de dev, puerto 11434)
+
+**Qué cambia o qué se detectó**
+
+En este plan de Terraform, se detectan los siguientes cambios:
+
+* Se crea una nueva regla de firewall para permitir el tráfico administrativo hacia la red del proyecto "proyecto-ejemplo".
+* Se actualiza la configuración de la instancia de base de datos SQL para habilitar la configuración de punto en tiempo de restauración y desactivar la configuración de IPv4.
+* Se reemplaza la ubicación de la bucket de almacenamiento "reportes" con "US".
+
+**Riesgo (alto, medio o bajo) y por qué**
+
+* Alto riesgo: La configuración de punto en tiempo de restauración de la instancia de base de datos SQL se ha desactivado, lo que puede afectar la capacidad de restaurar la base de datos en caso de un fallo.
+* Medio riesgo: La ubicación de la bucket de almacenamiento "reportes" se ha cambiado, lo que puede afectar la disponibilidad de la misma.
+* Bajo riesgo: La creación de la regla de firewall para permitir el tráfico administrativo es una configuración común y no parece tener un impacto significativo en la seguridad.
+
+**Qué revisar antes de aprobarlo**
+
+Antes de aprobar este plan, es recomendable revisar:
+
+* La configuración de punto en tiempo de restauración de la instancia de base de datos
+
+== Métricas (las da Ollama; duraciones en segundos)
+modelo:              llama3.2:3b
+tokens de entrada:   437 (20.8 por segundo)
+tokens de respuesta: 300 (5.5 por segundo)
+carga del modelo:    4.4
+total en Ollama:     79.6
+reloj desde el pod:  79.6

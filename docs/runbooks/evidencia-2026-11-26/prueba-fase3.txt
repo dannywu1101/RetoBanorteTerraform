@@ -1,0 +1,26 @@
+== Datos de la nube (sin secretos)
+Redis: puerto 6378, cifrado en tránsito SERVER_AUTHENTICATION, secreto bnt-dev-app-redis-auth
+Cloud Run: existe https://bnt-dev-run-demo-<hash>-uc.a.run.app; balanceador interno: existe10.10.15.212
+contraseña leída de Secret Manager: 36 bytes
+== Redis
+-- 1. TLS + contraseña (debe responder PONG, OK, hola)
+PONG
+OK
+hola
+-- 2. TLS sin contraseña (debe rechazar: NOAUTH)
+NOAUTH Authentication required.
+
+-- 3. TLS con contraseña falsa (debe rechazar)
+AUTH failed: WRONGPASS invalid username-password pair or user is disabled.
+NOAUTH Authentication required.
+
+-- 4. Sin TLS (debe fallar la conexión)
+Error: Connection reset by peer
+sin respuesta / rechazada
+== Cloud Run (privado: solo con token de la cuenta de la app)
+con token:   HTTP/1.1 200 OK
+sin token:   HTTP/1.1 403 Forbidden
+== Balanceador interno (IP privada, HTTP)
+con token:   HTTP/1.1 200 OK
+sin token:   HTTP/1.1 403 Forbidden
+== Fin 2026-11-26T07:43:41Z
