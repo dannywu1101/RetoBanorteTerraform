@@ -161,6 +161,12 @@ run "dev_permite_desplegar_desde_el_pipeline" {
 run "servidor_llm_apagado_por_defecto" {
   command = plan
 
+  # Explícito: un PR de prueba puede encenderlo por defecto un rato y otro lo
+  # vuelve a apagar.
+  variables {
+    llm_server_enabled = false
+  }
+
   assert {
     condition     = length(module.llm) == 0 && output.llm_endpoint == null && output.llm_instance == null && output.llm_token_secret == null
     error_message = "El servidor LLM cuesta: por defecto no debe existir (ni la VM, ni su secreto, ni sus reglas)."
