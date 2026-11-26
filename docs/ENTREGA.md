@@ -9,7 +9,7 @@ Cómo leer las tablas:
 | **MEDIDO** | Se corrió en el proyecto sandbox y se registró la evidencia que se enlaza |
 | **ESTIMADO** | Cuenta o suposición sin corrida que la respalde |
 | **CÁLCULO** | Aritmética sobre cifras publicadas por Google (SLA). No es una medición |
-| **PENDIENTE DE MEDIR** | Saldrá del próximo levantamiento de prod. Hoy no hay dato |
+| **PENDIENTE DE MEDIR** | Sigue sin dato después del levantamiento de prod del 25-26 nov |
 | **NO CUMPLIDO** | Lo que falta para dar el objetivo por cumplido, y por qué |
 
 Todo lo medido es del **sandbox**: un solo proyecto de GCP, sin organización ([ADR 0004](adr/0004-modo-sandbox.md)). Prod no está encendido de forma permanente: se levanta para medir y después se destruye ([ADR 0009](adr/0009-computo-y-datos.md)).
@@ -40,10 +40,16 @@ Todo lo medido es del **sandbox**: un solo proyecto de GCP, sin organización ([
 | **NO CUMPLIDO** | La aplicación no se desplegó en esa corrida. Infraestructura y aplicación son dos workflows (Apply y Build), no "un solo pipeline" | [medicion-pipeline-2026-11-23.md](runbooks/medicion-pipeline-2026-11-23.md), tabla de límites |
 | Nota | Dos intentos anteriores (corridas 45318208122 y 45329620956) se cancelaron porque la aprobación caducaba a los 60 min. Desde el PR #104 la espera máxima es de 6 h | [ADR 0007](adr/0007-pipeline-sin-github-pro.md), deuda 5 |
 
+**Levantamiento del 25-26 nov 2026 (MEDIDO)** ([levantamiento-prod-2026-11-25.md](runbooks/levantamiento-prod-2026-11-25.md))
+
+| Tipo | Dato |
+|---|---|
+| **MEDIDO** | Prod por el pipeline en dos corridas: red 22 recursos en 1 min 9 s; cómputo y datos 19 en 11 min 21 s; clúster de DR + GitOps 14 en 5 min 5 s. Aprobación reducida a 1 persona, como el 24 nov |
+| **MEDIDO** | **GitOps promovido por el pipeline** (PR #125 con el digest en `gitops_package_digest`, aprobación en el issue #128): paquete aplicado sin errores e imagen sin firma bloqueada por Binary Authorization (por etiqueta y por digest). El tiempo de esa primera sincronización no vale: quedó 1 h bloqueada por cuota de SSD |
+| **MEDIDO** | **Cambio de digest** (PR #129): Apply de 18 s y **37 s** desde el fin del Apply hasta el pod nuevo listo |
+
 **PENDIENTE DE MEDIR**
 
-- Promover prod por GitOps **a través del pipeline**, con sus aprobaciones: un PR que pone el digest en `gitops_package_digest`. La prueba del 23 nov se aplicó en local ([prueba-gitops-prod-2026-11-23.md](runbooks/prueba-gitops-prod-2026-11-23.md), [ADR 0014](adr/0014-gitops-para-prod.md)).
-- Convergencia de prod después de un cambio de digest: cuánto tarda Config Sync en pasar de un paquete a otro en un clúster ya sincronizado.
 - La ruta de prod con las 4 aprobaciones de personas distintas a quien lanza.
 
 ## Objetivo 2: cero recursos manuales, verificado con Cloud Asset Inventory
@@ -60,9 +66,7 @@ Todo lo medido es del **sandbox**: un solo proyecto de GCP, sin organización ([
 | **NO CUMPLIDO** | El rol `owner` de una persona contradice "permisos a grupos, nunca a personas". Sin organización no hay grupos | igual, sección "Permisos del proyecto" |
 | **NO CUMPLIDO** | El objetivo habla de **producción**. El 0 vale solo para el sandbox y solo para lo que el script compara. En un proyecto nuevo hay que repetir el borrado de la red `default` hasta que exista la política `compute.skipDefaultNetworkCreation`, que va en `1-org` | [ADR 0016](adr/0016-borrar-la-red-default.md) |
 
-**PENDIENTE DE MEDIR**
-
-- Inventario ampliado **con prod desplegado**: permisos por recurso, reglas dentro de las políticas de firewall y objetos de Kubernetes de los clústeres de prod. La corrida ampliada solo se hizo en dev.
+| **MEDIDO** | **Inventario ampliado con prod desplegado** (dos clústeres de prod): 2159 activos, 314 recursos en el estado; permisos de proyecto 65 de 65; **permisos por recurso 0 sin administrar; reglas de firewall 0 sin administrar**. El script reporta 45 "sin administrar", ninguno creado a mano: 7 llaves `SYSTEM_MANAGED`, 8 métricas de logs creadas por Terraform, 4 funciones de fleet de GKE y 26 objetos que instala Config Sync (huecos del script) | 26 nov 2026, 01:36 a 01:40. [levantamiento-prod-2026-11-25.md](runbooks/levantamiento-prod-2026-11-25.md), [evidencia-2026-11-26/inventario-activos-con-prod.txt](runbooks/evidencia-2026-11-26/inventario-activos-con-prod.txt) |
 
 ## Objetivo 3: 99.9 %, RPO ≤ 15 min, RTO ≤ 4 h
 
@@ -78,15 +82,15 @@ Todo lo medido es del **sandbox**: un solo proyecto de GCP, sin organización ([
 | **NO CUMPLIDO** | Respaldos diarios con Backup and DR: el módulo existe y nunca se aplicó. Hoy la base usa los respaldos nativos de Cloud SQL | [ADR 0023](adr/0023-backup-and-dr-para-cloud-sql.md) |
 | **ESTIMADO** | El simulacro con carga tomaría ~65 a 80 min sin contar las esperas de aprobación | [simulacro-dr-con-carga.md](runbooks/simulacro-dr-con-carga.md), sección 5 |
 
-**PENDIENTE DE MEDIR** (simulacro de DR con carga, [simulacro-dr-con-carga.md](runbooks/simulacro-dr-con-carga.md), hoy NUNCA EJECUTADO)
+**Simulacro de DR con carga, 26 nov 2026 (MEDIDO)** ([levantamiento-prod-2026-11-25.md](runbooks/levantamiento-prod-2026-11-25.md), [evidencia-2026-11-26/simulacro-resultado.json](runbooks/evidencia-2026-11-26/simulacro-resultado.json))
 
 | Dato | Valor |
 |---|---|
-| RPO con escrituras en curso (filas y segundos) | PENDIENTE DE MEDIR |
-| RTO de la base bajo carga | PENDIENTE DE MEDIR |
-| RTO de la aplicación arriba en us-east4 | PENDIENTE DE MEDIR |
-| Porcentaje de solicitudes fallidas durante la conmutación | PENDIENTE DE MEDIR |
-| Restauración desde Backup and DR (tiempo y datos recuperados) | PENDIENTE DE MEDIR. Antes hay que cablear el módulo en prod y apagar los respaldos nativos ([ADR 0023](adr/0023-backup-and-dr-para-cloud-sql.md)) |
+| RTO de la aplicación arriba en us-east4 (primera 2xx) | **MEDIDO: 87.7 s** (meta 4 h: cumple) |
+| RTO de la base bajo carga (primer INSERT en la promovida) | **MEDIDO: 93.6 s** (promoción de la réplica: 27.7 s) |
+| Solicitudes fallidas durante la conmutación (ventana de 15 min) | **MEDIDO: 438 de 4500, 9.73 %** (0 de 4577 antes del corte). Son las solicitudes a us-east4 mientras arrancaba `demo`; no hay punto de entrada común a las dos regiones |
+| RPO con escrituras en curso | **NO VÁLIDO.** 0 filas perdidas de 2350, pero el corte simulado (deshabilitar la replicación) dejó a la réplica seguir recibiendo WAL y al promover aplicó 173 filas posteriores al congelamiento. Para un RPO válido hay que cortar la red o detener la primaria (no ensayado) |
+| Restauración desde Backup and DR | **PENDIENTE DE MEDIR.** No se encendió (riesgo del PITR con réplica, PR #109) ni se probó la restauración de un respaldo nativo |
 
 ## Objetivo 4: CIS sin hallazgos críticos en Security Command Center
 
