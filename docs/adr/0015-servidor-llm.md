@@ -99,3 +99,38 @@ Contras y deuda:
 | Las IP de origen de los pods | La regla asume que el tráfico de los pods llega a la VM con la IP del pod (sin enmascarar), lo normal en GKE con rango alias. **Sin probar:** si se enmascarara con la IP del nodo, la regla bloquearía a todos los clientes |
 | Rango de pods fijo al crear | Solo se abre el rango principal de pods del clúster. Si GKE agregara rangos adicionales de pods, sus pods no entrarían |
 | Sin TLS | El token viaja en claro dentro de la red de dev (HTTP). Falta certificado interno |
+
+## Caso de uso y deudas (25 nov 2026)
+
+**Script escrito, no probado contra la nube:** la VM sigue apagada
+(`llm_server_enabled = false`). Solo se revisó en local (`bash -n`,
+shellcheck y la parte de Python contra un servidor simulado).
+
+Caso de uso para enseñar a Banorte en unos 2 minutos: el modelo privado
+explica en español un fragmento de `terraform plan` o un hallazgo de checkov,
+y el texto nunca va a un servicio de IA externo.
+
+| Pieza | Detalle |
+|---|---|
+| Script | `scripts/llm-explicar-plan.sh`, desde la Mac del operador con `kubectl` apuntando al clúster de dev (endpoint DNS) |
+| Entrada | Ejemplos sintéticos e inventados en `scripts/llm-ejemplos/` (`plan.txt`: firewall abierto a internet, Cloud SQL con IP pública y sin PITR, bucket que se reemplaza; `checkov.txt`: `CKV_GCP_6`, Cloud SQL sin SSL obligatorio). `--archivo` acepta otro texto de hasta 8000 bytes |
+| Pod | Temporal, en el espacio `app` con la cuenta `app/app` (Workload Identity como `bnt-dev-app`), con la copia **firmada** de python del simulacro (`app/drill/images.env`, por digest) y los mismos controles que `drill-traffic`. Se borra al terminar |
+| Dentro del pod | Lee el token del LLM de Secret Manager con la identidad del pod y llama a `http://<IP privada>:11434/api/generate` con `Authorization: Bearer`. El texto llega por la entrada estándar; el token no sale del pod ni va en argumentos |
+| Salida | La respuesta del modelo (en vivo) y sus métricas: tokens por segundo de respuesta (`eval_count` / `eval_duration`) y de entrada, carga del modelo y total |
+
+Por dónde pasa el texto: Mac → API de GKE (endpoint DNS de Google, TLS e IAM;
+el mismo canal de `kubectl`) → pod de dev → VM por IP privada. Lo que se
+puede afirmar es que **no va a ningún servicio de IA de terceros** y que la
+llamada al modelo no sale de la red de dev; no que "nada sale de la red": el
+tramo hasta la API de GKE pasa por Google.
+
+Deudas explícitas:
+
+| Deuda | Motivo |
+|---|---|
+| Ruta con GPU no probada | La cuota de GPU del sandbox es 0. El módulo acepta `gpu_type` y `gpu_count`, pero nunca se encendió con GPU |
+| Modelo pequeño | La cuota es de 12 vCPU en total: la VM de dev va con 4 y un modelo de 3B parámetros (~7 tokens por segundo). Sirve para demostrar, no para carga real |
+| Margen de cuota del clúster | Con la VM encendida al clúster le quedan 2 vCPU y 20 GB de SSD libres (**dato del 23 nov 2026**, no vuelto a medir). El pod temporal puede quedarse `Pending` si hace falta un nodo nuevo |
+| HTTP sin TLS dentro de dev | La API va por HTTP: el token y el texto viajan en claro dentro de la red de dev. Falta un certificado interno |
+| Rotar el token implica reemplazar y reiniciar | Reemplazar `random_password` y reiniciar la VM, que solo lee el token al arrancar (ver "Token de acceso") |
+| Posible fallo del plan del CI con el LLM encendido | Si la cuenta de plan no puede leer la versión del secreto (`secretmanager.versions.access`), el plan del CI y el drift de `workloads-dev` fallarían mientras el servidor exista. **Sin verificar** |
