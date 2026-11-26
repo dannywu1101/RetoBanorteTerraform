@@ -53,3 +53,17 @@ para decidir riesgos: la revisión humana y checkov/Conftest siguen mandando.
 
 ESTIMADO: ~0.13 USD por hora encendida (ADR 0015). Estuvo encendida de las
 04:31 a la fusión del PR que la apaga (#147).
+
+## Encendido desde apagado (ensayo de la demo, 26 nov 2026)
+
+Medido por primera vez de punta a punta, con la VM apagada antes:
+
+| Hora | Evento |
+|---|---|
+| 06:24:41 | Merge del PR #152 (`llm_server_enabled = true`) |
+| 06:28:03 | VM en `RUNNING` |
+| 06:28:33 | Termina el script de arranque: **3 min 52 s desde el merge** |
+| 06:30:03 | Termina `scripts/llm-explicar-plan.sh --ejemplo checkov` (65 s; 150 tokens a 5.3 tokens/s; carga del modelo 8.8 s) |
+
+La respuesta calificó bien el hallazgo de checkov (SSL no obligatorio en Cloud
+SQL: riesgo alto). Apagado después con el PR #153.
