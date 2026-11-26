@@ -83,6 +83,15 @@ class PruebasResponder(unittest.TestCase):
         self.assertEqual((rcode(resp), an, ar), (0, 1, 1))
         self.assertTrue(resp.endswith(OPT_VACIO))
 
+    def test_anuncia_recursion_disponible_ra(self):
+        # Cloud DNS reenvía a la oficina como a un resolvedor: descarta las
+        # respuestas sin RA (visto el 27 nov: las consultas llegaban y la VM de
+        # dev no resolvía). El servidor solo "resuelve" su zona, pero debe
+        # contestar con RA como lo haría el DNS de la oficina.
+        for nombre in ("host.oficina.bnt.internal", "noexiste.oficina.bnt.internal"):
+            resp = self.responder(consulta(nombre, edns=True))
+            self.assertTrue(cabecera(resp)[1] & 0x0080, f"{nombre}: debe llevar RA")
+
     def test_conserva_rd_de_la_consulta(self):
         resp = self.responder(consulta("host.oficina.bnt.internal", flags=0x0100))
         self.assertTrue(cabecera(resp)[1] & 0x0100)

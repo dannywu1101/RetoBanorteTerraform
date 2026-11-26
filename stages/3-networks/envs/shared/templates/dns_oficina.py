@@ -54,9 +54,13 @@ def leer_nombre(datos: bytes, pos: int) -> tuple[str, int]:
 
 
 def respuesta(consulta: bytes, fin_pregunta: int, rcode: int, respuestas: bytes, n_resp: int, edns: bool) -> bytes:
-    """Arma la respuesta: copia id, RD y la pregunta tal cual llegó; activa QR y AA."""
+    """Arma la respuesta: copia id, RD y la pregunta tal cual llegó; activa QR, AA y RA.
+
+    RA: Cloud DNS reenvía a la oficina como a un resolvedor y descarta las
+    respuestas sin "recursión disponible" (comprobado en la prueba del 27 nov).
+    """
     ident, flags = struct.unpack(">HH", consulta[:4])
-    flags_resp = 0x8000 | 0x0400 | (flags & 0x0100) | rcode
+    flags_resp = 0x8000 | 0x0400 | (flags & 0x0100) | 0x0080 | rcode
     cabecera = struct.pack(">HHHHHH", ident, flags_resp, 1, n_resp, 0, 1 if edns else 0)
     return cabecera + consulta[12:fin_pregunta] + respuestas + (OPT_VACIO if edns else b"")
 
