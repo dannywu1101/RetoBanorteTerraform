@@ -2,3 +2,9 @@ project_id   = "TODO-id-del-proyecto"
 state_bucket = "TODO-salida-state_bucket-de-0-bootstrap"
 cost_center  = "TODO-centro-de-costo"
 # notification_email = "TODO-correo-del-equipo"  # TODO(equipo)
+
+# Presupuesto con alertas (ADR 0027): apagado. Encenderlo pide permisos sobre la
+# cuenta de facturación que las cuentas del pipeline no tienen.
+# budget_enabled        = true
+# billing_account       = "TODO-id-de-la-cuenta-de-facturacion"  # TODO(equipo)
+# budget_monthly_amount = TODO-monto-mensual-entero              # TODO(equipo)

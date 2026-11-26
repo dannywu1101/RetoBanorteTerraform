@@ -31,5 +31,6 @@ escribe uno nuevo que lo reemplaza.
 | [0024](0024-acceso-de-emergencia-a-prod.md) | Acceso de emergencia a prod (break-glass) en el sandbox: primero por el pipeline; para entrar, rol predefinido con condición de tiempo; la persona con `owner` solo como último recurso | Propuesta por el equipo el 25 nov; sin respuesta de Banorte; nunca ensayado |
 | [0025](0025-owner-personal-con-alerta.md) | El rol `owner` de una persona se queda como excepción (sin organización no hay grupos), con una alerta basada en logs cada vez que una persona hace una acción de administración | Aceptada por el equipo el 25 nov; sin respuesta de Banorte; alerta en código, sin aplicar |
 | [0026](0026-regiones.md) | Regiones: us-central1 primaria y us-east4 para DR; la residencia de datos (northamerica-south1, Querétaro) queda como pregunta sin responder | Aceptada por el equipo el 25 nov; no se preguntó a Banorte; `gcp.resourceLocations` en `1-org` sin aplicar; las validaciones de los módulos sí funcionan |
+| [0027](0027-presupuesto-con-alertas-apagado.md) | Presupuesto mensual con alertas (50, 90 y 100 %) como código en `6-observability`, apagado: falta un permiso sobre la cuenta de facturación que las cuentas del pipeline no tienen | Propuesta por el equipo el 25 nov; sin respuesta de Banorte; deuda, nunca aplicado |
 
 Formato: contexto → decisión → alternativas → consecuencias.
