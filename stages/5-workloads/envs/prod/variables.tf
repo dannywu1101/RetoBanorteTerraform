@@ -66,9 +66,10 @@ variable "cost_center" {
 variable "gitops_package_digest" {
   description = "Digest (sha256:...) del paquete aprobado para prod. Cambiarlo por pull request es promover a prod."
   type        = string
-  # Paquete del Build 45718833508 (merge del #124, 25 nov 2026): imagen
-  # demo firmada, Trivy sin críticas.
-  default = "sha256:ddf21807c577eb01f35eda328df287c585f905842c0c79ab462697d120af6a4d"
+  # Paquete del Build 45719176917 (lanzado a mano el 25 nov 2026): segunda
+  # imagen demo firmada, para medir la convergencia de un cambio de digest.
+  # Antes: sha256:ddf21807c577eb01f35eda328df287c585f905842c0c79ab462697d120af6a4d (Build 45718833508).
+  default = "sha256:e0fa01d821d0fc828f54961f5d6b00567aa3c0645487ab24c7c35766c8f6d748"
 }
 
 # Endpoint DNS del plano de control abierto a internet, protegido con IAM
