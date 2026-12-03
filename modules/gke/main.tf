@@ -124,8 +124,9 @@ resource "google_container_cluster" "this" {
   # Los nodos usan la cuenta propia, no la de Compute por defecto.
   cluster_autoscaling {
     auto_provisioning_defaults {
-      service_account = google_service_account.nodes.email
-      oauth_scopes    = ["https://www.googleapis.com/auth/cloud-platform"]
+      service_account   = google_service_account.nodes.email
+      boot_disk_kms_key = var.encrypt_boot_disks ? var.secrets_kms_key : null
+      oauth_scopes      = ["https://www.googleapis.com/auth/cloud-platform"]
     }
   }
 

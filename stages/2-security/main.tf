@@ -53,7 +53,14 @@ locals {
   # llave del secreto de la VPN (que pertenece al hub), en las dos regiones
   # donde se replica el secreto.
   keyrings = {
-    dev-usc1  = { env = "dev", alias = "usc1", location = "us-central1", keys = local.data_keys }
+    dev-usc1 = {
+      env      = "dev"
+      alias    = "usc1"
+      location = "us-central1"
+      keys = merge(local.data_keys, {
+        filestore = { filestore = "serviceAccount:service-${local.project_number}@cloud-filer.iam.gserviceaccount.com" }
+      })
+    }
     qa-usc1   = { env = "qa", alias = "usc1", location = "us-central1", keys = local.data_keys }
     prod-usc1 = { env = "prod", alias = "usc1", location = "us-central1", keys = local.prod_usc1_keys }
     prod-use4 = { env = "prod", alias = "use4", location = "us-east4", keys = local.data_keys }
@@ -82,6 +89,7 @@ module "kms" {
     # Igual para los agentes de Memorystore y Cloud Run.
     google_project_service_identity.redis,
     google_project_service_identity.cloud_run,
+    google_project_service_identity.filestore,
     # Y para el agente de Backup and DR (llave sql de prod-usc1).
     google_project_service_identity.backup_dr,
   ]

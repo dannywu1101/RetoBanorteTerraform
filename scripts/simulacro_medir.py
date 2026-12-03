@@ -262,13 +262,19 @@ def verdict(value: Optional[float], goal: float) -> str:
 
 def render(result: dict) -> str:
     rpo, app = result["rpo"], result["app"]
+    if rpo["rpo_valido"] is True:
+        rpo_status = f"{rpo['rpo_segundos']} s ({verdict(rpo['rpo_segundos'], RPO_GOAL_S)}; meta 900 s)"
+    elif rpo["rpo_valido"] is False:
+        rpo_status = "NO VÁLIDO (la réplica recibió escrituras posteriores al congelamiento)"
+    else:
+        rpo_status = "SIN VALIDAR (falta evidencia del congelamiento)"
     lines = [
         f"Corte: {result['corte']}",
         "",
         "RPO (datos)",
         f"  confirmadas antes del corte : {rpo['confirmadas_antes_del_corte']}",
         f"  perdidas en la promovida    : {rpo['perdidas']} {rpo['perdidas_seq'] or ''}".rstrip(),
-        f"  RPO                         : {rpo['rpo_segundos']} s ({verdict(rpo['rpo_segundos'], RPO_GOAL_S)}; meta 900 s)",
+        f"  RPO                         : {rpo_status}",
         f"  huecos fuera del final      : {rpo['huecos_fuera_del_final']}",
         f"  confirmadas después del corte (no cuentan): {rpo['confirmadas_despues_del_corte']}"
         f", presentes {rpo['despues_del_corte_presentes']}",

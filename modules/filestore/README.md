@@ -32,7 +32,7 @@ No modules.
 | <a name="input_capacity_gb"></a> [capacity\_gb](#input\_capacity\_gb) | Capacidad del recurso compartido en GiB. Mínimo 1024 (1 TiB); el costo es alto y no se puede reducir sin recrear la instancia. | `number` | `1024` | no |
 | <a name="input_deletion_protection"></a> [deletion\_protection](#input\_deletion\_protection) | Protege la instancia contra borrado. Solo se apaga en dev del sandbox para poder destruirla; nunca en prod. | `bool` | `true` | no |
 | <a name="input_file_share_name"></a> [file\_share\_name](#input\_file\_share\_name) | Nombre del recurso compartido NFS (hasta 16 caracteres). | `string` | `"share"` | no |
-| <a name="input_kms_key"></a> [kms\_key](#input\_kms\_key) | Llave KMS de la instancia, en la misma región que location. TODO: 2-security todavía no tiene llave ni permiso para Filestore. | `string` | n/a | yes |
+| <a name="input_kms_key"></a> [kms\_key](#input\_kms\_key) | Llave KMS de la instancia, en la misma región que location. | `string` | n/a | yes |
 | <a name="input_labels"></a> [labels](#input\_labels) | Etiquetas obligatorias de Banorte. | `map(string)` | n/a | yes |
 | <a name="input_location"></a> [location](#input\_location) | Zona (nivel ZONAL, p. ej. us-central1-a) o región (REGIONAL y ENTERPRISE, p. ej. us-east4). Solo us-central1 y us-east4. Debe coincidir con la región de la llave KMS. | `string` | `"us-central1-a"` | no |
 | <a name="input_name"></a> [name](#input\_name) | Nombre de la instancia. Convención: bnt-<entorno>-app-<función>. | `string` | n/a | yes |

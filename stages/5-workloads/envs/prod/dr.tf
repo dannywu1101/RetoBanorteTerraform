@@ -40,9 +40,10 @@ module "gke_dr" {
   name_suffix = "dr"
   region      = local.dr_region
 
-  network_self_link = local.network.network_self_link
-  subnet_self_link  = local.dr_subnet.self_link
-  secrets_kms_key   = local.dr_keys["gke"]
+  network_self_link  = local.network.network_self_link
+  subnet_self_link   = local.dr_subnet.self_link
+  encrypt_boot_disks = var.gke_boot_disk_cmek_enabled
+  secrets_kms_key    = local.dr_keys["gke"]
 
   master_authorized_cidrs = var.master_authorized_cidrs
   deletion_protection     = var.deletion_protection

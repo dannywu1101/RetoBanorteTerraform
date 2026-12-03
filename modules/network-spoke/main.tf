@@ -148,7 +148,7 @@ resource "google_service_networking_connection" "psa" {
 
   network                 = google_compute_network.this.id
   service                 = "servicenetworking.googleapis.com"
-  reserved_peering_ranges = [google_compute_global_address.psa[0].name]
+  reserved_peering_ranges = concat([google_compute_global_address.psa[0].name], var.additional_psa_range_names)
 }
 
 # --- Peering con el hub (se crea en los dos sentidos; si falta uno queda INACTIVE) ---

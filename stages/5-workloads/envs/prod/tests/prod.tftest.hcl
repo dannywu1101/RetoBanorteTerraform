@@ -413,3 +413,84 @@ run "service_account_user_por_cuenta_para_la_cuenta_de_apply" {
     error_message = "La cuenta de apply debe salir del estado de 0-bootstrap."
   }
 }
+
+run "ingreso_publico_apagado_por_defecto" {
+  command = plan
+
+  assert {
+    condition     = length(google_compute_global_forwarding_rule.public) == 0 && output.public_ingress_ip == null
+    error_message = "La IP y el balanceador público no deben existir por defecto."
+  }
+}
+
+run "ingreso_global_https_con_cloud_armor" {
+  command = apply
+
+  variables {
+    public_ingress = {
+      domain = "demo.example.com"
+      zonal_neg_ids = [
+        "projects/bnt-sandbox-test/zones/us-central1-a/networkEndpointGroups/demo-primary",
+        "projects/bnt-sandbox-test/zones/us-east4-a/networkEndpointGroups/demo-dr",
+      ]
+    }
+  }
+
+  override_resource {
+    target = google_service_account.app
+    values = {
+      email = "bnt-prod-app@bnt-sandbox-test.iam.gserviceaccount.com"
+      name  = "projects/bnt-sandbox-test/serviceAccounts/bnt-prod-app@bnt-sandbox-test.iam.gserviceaccount.com"
+    }
+  }
+
+  override_resource {
+    target = module.gke.google_service_account.nodes
+    values = {
+      email = "bnt-prod-gke-nodes@bnt-sandbox-test.iam.gserviceaccount.com"
+      name  = "projects/bnt-sandbox-test/serviceAccounts/bnt-prod-gke-nodes@bnt-sandbox-test.iam.gserviceaccount.com"
+    }
+  }
+
+  override_resource {
+    target = module.cloud_armor[0].google_compute_security_policy.this
+    values = { self_link = "https://www.googleapis.com/compute/v1/projects/bnt-sandbox-test/global/securityPolicies/bnt-prod-sec-armor-policy" }
+  }
+
+  assert {
+    condition     = length(google_compute_backend_service.public[0].backend) == 2
+    error_message = "El balanceador debe aceptar NEGs de las dos regiones."
+  }
+
+  assert {
+    condition     = google_compute_backend_service.public[0].security_policy == module.cloud_armor[0].policy_self_link
+    error_message = "El backend debe aplicar la política de Cloud Armor."
+  }
+
+  assert {
+    condition     = google_compute_global_forwarding_rule.public[0].port_range == "443" && google_compute_managed_ssl_certificate.public[0].managed[0].domains[0] == "demo.example.com"
+    error_message = "El ingreso debe escuchar HTTPS con un certificado para el dominio configurado."
+  }
+
+  assert {
+    condition = (
+      google_monitoring_uptime_check_config.public[0].period == "60s" &&
+      google_monitoring_uptime_check_config.public[0].http_check[0].validate_ssl &&
+      google_monitoring_uptime_check_config.public[0].monitored_resource[0].labels.host == "demo.example.com"
+    )
+    error_message = "Monitoring debe medir el endpoint público cada minuto y verificar su certificado TLS."
+  }
+}
+
+run "mig_regional_opcional" {
+  command = plan
+
+  variables {
+    compute_mig_image = "projects/bnt-sandbox-test/global/images/bnt-app-v1"
+  }
+
+  assert {
+    condition     = output.compute_mig_name == "bnt-prod-app-mig"
+    error_message = "La raíz de prod debe poder crear un MIG cuando se proporciona la imagen."
+  }
+}

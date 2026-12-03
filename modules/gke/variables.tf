@@ -134,3 +134,9 @@ variable "apply_service_account" {
     error_message = "apply_service_account debe ser el correo de una cuenta de servicio del proyecto (<id>@<proyecto>.iam.gserviceaccount.com)."
   }
 }
+
+variable "encrypt_boot_disks" {
+  description = "Cifra los discos de arranque de Autopilot con secrets_kms_key. Se configura al crear el clúster."
+  type        = bool
+  default     = false
+}

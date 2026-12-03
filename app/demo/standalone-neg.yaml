@@ -1,0 +1,17 @@
+# Incluye este Service en el paquete de prod o aplícalo al clúster de DR
+# cuando se vaya a conectar al balanceador global. El controlador GKE crea
+# los NEGs zonales y expone sus nombres y zonas en cloud.google.com/neg-status.
+apiVersion: v1
+kind: Service
+metadata:
+  name: demo-standalone-neg
+  namespace: app
+  annotations:
+    cloud.google.com/neg: '{"exposed_ports":{"80":{}}}'
+spec:
+  type: ClusterIP
+  selector:
+    app: demo
+  ports:
+    - port: 80
+      targetPort: 8080

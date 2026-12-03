@@ -171,3 +171,9 @@ variable "labels" {
     error_message = "labels.managed_by debe ser 'terraform'."
   }
 }
+
+variable "additional_psa_range_names" {
+  description = "Nombres de rangos adicionales reservados para la conexión de Private Service Access."
+  type        = list(string)
+  default     = []
+}

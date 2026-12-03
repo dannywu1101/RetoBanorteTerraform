@@ -7,10 +7,6 @@
 # El NEG serverless se crea aquí y no en el módulo: internal-lb recibe los
 # backends por ID. No pide regla de firewall (el backend no está en la VPC).
 #
-# DEUDA: solo HTTP (puerto 80). No hay certificado ni dominio (dependen de
-# Banorte), así que no hay listener HTTPS. El tráfico no sale de la red de dev,
-# pero viaja sin cifrar entre el cliente y el balanceador.
-#
 # El balanceador no quita la autenticación: quien llame sigue necesitando un
 # token de identidad de una cuenta con permiso de invocar el servicio.
 # Comprobado el 24 nov 2026 (UTC): el balanceador reenvía ese token (200 con
@@ -18,6 +14,12 @@
 #
 # Cuesta mientras existe, por eso ilb_enabled es false por defecto. Solo se
 # puede encender con Cloud Run encendido (run_image_digest con un digest).
+
+variable "ilb_https_certificates" {
+  description = "IDs de certificados regionales de Certificate Manager para el listener HTTPS de dev. Vacío conserva HTTP para el sandbox."
+  type        = list(string)
+  default     = []
+}
 
 locals {
   ilb_count = var.ilb_enabled && var.run_image_digest != null ? 1 : 0
@@ -52,8 +54,8 @@ module "ilb" {
     run = { group = google_compute_region_network_endpoint_group.run[0].id }
   }
 
-  # Sin certificado: solo HTTP. Ver la deuda de arriba.
-  allow_plain_http = true
+  https_certificates = var.ilb_https_certificates
+  allow_plain_http   = length(var.ilb_https_certificates) == 0
 
   labels = local.labels
 }

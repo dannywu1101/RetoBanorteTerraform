@@ -61,7 +61,8 @@ No modules.
 ## Inputs
 
 | Name | Description | Type | Default | Required |
-| ---- | ----------- | ---- | ------- | :------: |
+| ---- | ----------- | ---- | ------- |:--------:|
+| <a name="input_additional_psa_range_names"></a> [additional\_psa\_range\_names](#input\_additional\_psa\_range\_names) | Nombres de rangos adicionales reservados para la conexión de Private Service Access. | `list(string)` | `[]` | no |
 | <a name="input_enable_dns_logging"></a> [enable\_dns\_logging](#input\_enable\_dns\_logging) | Crea una política de DNS que registra las consultas de la VPC del spoke (control CIS 2.12). Apagarlo deja al spoke sin logs de DNS. | `bool` | `true` | no |
 | <a name="input_enable_shared_vpc_host"></a> [enable\_shared\_vpc\_host](#input\_enable\_shared\_vpc\_host) | Convierte el proyecto en host de Shared VPC. Solo en modo landing zone: en sandbox hub y spokes comparten proyecto. | `bool` | `false` | no |
 | <a name="input_env"></a> [env](#input\_env) | Entorno del spoke: dev, qa o prod. | `string` | n/a | yes |
