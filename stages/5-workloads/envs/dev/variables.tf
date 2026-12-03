@@ -14,6 +14,24 @@ variable "sql_tier" {
   default     = "db-f1-micro"
 }
 
+# Sufijo propio de la base de dev. NO se llama sql_name_suffix a propósito: los
+# workflows ponen TF_VAR_sql_name_suffix (el de prod) en el env de todo el
+# workflow, y una variable con ese nombre aquí renombraría (reemplazaría) la
+# base de dev al levantar prod (docs/runbooks/analisis-destroy-dev.md, sección 6).
+# Vacío = bnt-dev-app-sql, el nombre de hoy: cambiarlo con la base viva la
+# reemplaza. Se cambia en el mismo PR que recrea dev, después del destroy,
+# porque el nombre borrado queda bloqueado unos 7 días.
+variable "dev_sql_name_suffix" {
+  description = "Sufijo opcional del nombre de Cloud SQL de dev. Vacío = bnt-dev-app-sql. Cambiarlo con la base viva la reemplaza."
+  type        = string
+  default     = ""
+
+  validation {
+    condition     = can(regex("^([a-z0-9]{1,8})?$", var.dev_sql_name_suffix))
+    error_message = "dev_sql_name_suffix admite hasta 8 minúsculas o dígitos, sin guiones."
+  }
+}
+
 variable "deletion_protection" {
   description = "Protección contra borrado del clúster y de la base. false en dev para poder apagar el sandbox."
   type        = bool

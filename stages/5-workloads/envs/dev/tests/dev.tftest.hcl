@@ -581,3 +581,35 @@ run "balanceador_https_con_certificado_regional" {
     error_message = "Con un certificado regional, el balanceador debe escuchar únicamente en HTTPS."
   }
 }
+
+run "sql_conserva_el_nombre_por_defecto" {
+  command = plan
+
+  assert {
+    condition     = module.sql.instance_name == "bnt-dev-app-sql"
+    error_message = "Sin sufijo, la base de dev debe conservar el nombre bnt-dev-app-sql (no se reemplaza)."
+  }
+}
+
+run "sql_usa_el_sufijo_propio_de_dev" {
+  command = plan
+
+  variables {
+    dev_sql_name_suffix = "b"
+  }
+
+  assert {
+    condition     = module.sql.instance_name == "bnt-dev-app-sql-b"
+    error_message = "Con dev_sql_name_suffix, la base de dev debe llamarse bnt-dev-app-sql-<sufijo>."
+  }
+}
+
+run "sql_sufijo_de_dev_invalido" {
+  command = plan
+
+  variables {
+    dev_sql_name_suffix = "con-guion"
+  }
+
+  expect_failures = [var.dev_sql_name_suffix]
+}

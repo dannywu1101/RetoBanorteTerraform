@@ -114,6 +114,7 @@ module "sql" {
   psa_connection       = local.network.psa_connection_peering
   kms_key              = local.keys["sql"]
   tier                 = var.sql_tier
+  name_suffix          = var.dev_sql_name_suffix
   high_availability    = false
   iam_service_accounts = { app = google_service_account.app.email }
   deletion_protection  = var.deletion_protection
