@@ -54,6 +54,51 @@ runs:
         esac
         echo "ROOT_DIR=$dir" >> "$GITHUB_ENV"
 
+    - name: Configuración opcional de la raíz
+      shell: bash
+      env:
+        ROOT: ${{ inputs.root }}
+        SHARED_INPUTS: ${{ vars.TF_SHARED_INPUTS }}
+        OBSERVABILITY_INPUTS: ${{ vars.TF_OBSERVABILITY_INPUTS }}
+        DEV_INPUTS: ${{ vars.TF_WORKLOADS_DEV_INPUTS }}
+        PROD_NETWORK_INPUTS: ${{ vars.TF_NETWORK_PROD_INPUTS }}
+        PROD_INPUTS: ${{ vars.TF_WORKLOADS_PROD_INPUTS }}
+      run: |
+        set -euo pipefail
+        case "$ROOT" in
+          shared)
+            config="$SHARED_INPUTS"
+            keys='["onprem_cidrs","onprem_dns_domain","onprem_dns_servers","onprem_vpn_peer_ips","onprem_asn","vpn_tunnel_ranges","vpn_shared_secret_id"]'
+            ;;
+          observability)
+            config="$OBSERVABILITY_INPUTS"
+            keys='["budget_enabled","billing_account","budget_monthly_amount"]'
+            ;;
+          workloads-dev)
+            config="$DEV_INPUTS"
+            keys='["filestore_enabled","gke_boot_disk_cmek_enabled","ilb_https_certificates"]'
+            ;;
+          prod)
+            config="$PROD_NETWORK_INPUTS"
+            keys='["ids_enabled","ids_reserve_range"]'
+            ;;
+          workloads-prod)
+            config="$PROD_INPUTS"
+            keys='["public_ingress","compute_mig_image"]'
+            ;;
+          *) exit 0 ;;
+        esac
+
+        if [[ -n "$config" ]]; then
+          jq -es --argjson allowed "$keys" '
+            if length == 1 and (.[0] | type == "object") then
+              .[0] | if (keys - $allowed | length) == 0 then . else error("Variable de Terraform no permitida para esta raíz") end
+            else
+              error("Se esperaba un solo objeto JSON con las variables de Terraform")
+            end
+          ' <<< "$config" > "$ROOT_DIR/pipeline.auto.tfvars.json"
+        fi
+
     - name: terraform init
       shell: bash
       env:

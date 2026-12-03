@@ -35,7 +35,7 @@ run "un_keyring_por_entorno_y_region" {
   }
 
   assert {
-    condition     = alltrue([for k in ["dev-usc1", "qa-usc1", "prod-usc1", "prod-use4"] : toset(keys(module.kms[k].key_ids)) == toset(["sql", "gcs", "gke", "secrets", "redis", "run"])])
+    condition     = alltrue([for k in ["qa-usc1", "prod-usc1", "prod-use4"] : toset(keys(module.kms[k].key_ids)) == toset(["sql", "gcs", "gke", "secrets", "redis", "run"])])
     error_message = "Cada entorno debe tener llaves para Cloud SQL, Storage, GKE y Secret Manager."
   }
 
@@ -45,8 +45,8 @@ run "un_keyring_por_entorno_y_region" {
   }
 
   assert {
-    condition     = sum([for m in module.kms : length(m.key_ids)]) == 28
-    error_message = "Se esperan 28 llaves en total (6 por keyring de entorno, 3 en common-usc1 y 1 en common-use4)."
+    condition     = sum([for m in module.kms : length(m.key_ids)]) == 29
+    error_message = "Se esperan 29 llaves, incluida la de Filestore de dev."
   }
 }
 
@@ -233,5 +233,19 @@ run "os_login_a_nivel_de_proyecto" {
   assert {
     condition     = google_compute_project_metadata_item.os_login.project == "bnt-sandbox-test"
     error_message = "El metadato debe ponerse en el proyecto de la etapa."
+  }
+}
+
+run "filestore_usa_llave_exclusiva_de_dev" {
+  command = plan
+
+  assert {
+    condition     = google_project_service.this["file.googleapis.com"].service == google_project_service_identity.filestore.service
+    error_message = "El agente de Filestore requiere la API file.googleapis.com."
+  }
+
+  assert {
+    condition     = local.keyrings["dev-usc1"].keys.filestore.filestore == "serviceAccount:service-123456789012@cloud-filer.iam.gserviceaccount.com"
+    error_message = "Solo el agente de Filestore debe usar la llave de dev."
   }
 }

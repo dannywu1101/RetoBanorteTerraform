@@ -55,3 +55,9 @@ variable "master_authorized_cidrs" {
     error_message = "master_authorized_cidrs solo acepta IP individuales con /32; nunca rangos ni 0.0.0.0/0."
   }
 }
+
+variable "gke_boot_disk_cmek_enabled" {
+  description = "Activa CMEK para discos de arranque en la creación de GKE. Un clúster existente puede requerir recreación."
+  type        = bool
+  default     = true
+}

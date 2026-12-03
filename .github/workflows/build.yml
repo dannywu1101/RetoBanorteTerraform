@@ -331,6 +331,7 @@ jobs:
       - name: Empaquetar y publicar
         id: push
         env:
+          PUBLIC_NEG_ENABLED: ${{ vars.PROD_PUBLIC_NEG_ENABLED }}
           INTENTOS: "6"
           ESPERA_SEGUNDOS: "5"
         run: |
@@ -338,7 +339,12 @@ jobs:
           mkdir -p "$work"
           sed "s|IMAGE_PLACEHOLDER|$IMAGE|" app/demo/k8s/demo.yaml > "$work/demo.yaml"
           if grep -q IMAGE_PLACEHOLDER "$work/demo.yaml"; then echo "::error::No se sustituyó la imagen"; exit 1; fi
-          tar -czf "$work/paquete.tar.gz" -C "$work" demo.yaml
+          manifests=(demo.yaml)
+          if [[ "$PUBLIC_NEG_ENABLED" == "true" ]]; then
+            cp app/demo/standalone-neg.yaml "$work/standalone-neg.yaml"
+            manifests+=(standalone-neg.yaml)
+          fi
+          tar -czf "$work/paquete.tar.gz" -C "$work" "${manifests[@]}"
 
           # El token va primero a una variable, no por tubería desde gcloud: así
           # un error de gcloud corta el paso (bash -e) en vez de entregarle a

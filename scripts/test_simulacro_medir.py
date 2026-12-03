@@ -130,7 +130,7 @@ class SimulacroMedirTest(unittest.TestCase):
         # 120 de 300 solicitudes de DR fallaron (las de los 2 primeros minutos).
         self.assertEqual(r["app"]["fallidas_pct"], 40.0)
         self.assertEqual(r["app"]["antes_del_corte_fallidas"], 0)
-        self.assertIn("RPO                         : 0.0 s (cumple", out)
+        self.assertIn("RPO                         : SIN VALIDAR", out)
 
     def test_con_perdida(self) -> None:
         # Arrange: la réplica se quedó 3 s atrás: llegó hasta el seq 285
@@ -173,14 +173,16 @@ class SimulacroMedirTest(unittest.TestCase):
         r = self.result()["rpo"]
         self.assertEqual(r["filtradas_tras_congelar"], 5)  # 61.2 .. 62.0 s
         self.assertFalse(r["rpo_valido"])
-        self.assertIn("RPO NO VÁLIDO", out)
+        self.assertIn("RPO                         : NO VÁLIDO", out)
+        self.assertNotIn("RPO                         : 0.0 s (cumple", out)
 
     def test_congelamiento_correcto(self) -> None:
         promoted = self.s.promoted("usc1", self.write_offsets, keep_seq=list(range(1, 301)))
         args = self.base_args(promoted, self.dr_requests(first_ok_s=30))
         args += ["--freeze-end", (T0 + timedelta(seconds=61)).isoformat()]
-        run(args)
+        _, out, _ = run(args)
         self.assertTrue(self.result()["rpo"]["rpo_valido"])
+        self.assertIn("RPO                         : 0.0 s (cumple", out)
 
     def test_hueco_en_medio_se_reporta(self) -> None:
         # Arrange: falta el seq 100 pero están los siguientes (no debería pasar).

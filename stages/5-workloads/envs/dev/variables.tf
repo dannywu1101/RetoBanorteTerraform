@@ -125,3 +125,9 @@ variable "ilb_enabled" {
     error_message = "El balanceador apunta a Cloud Run: no se puede encender con run_image_digest en null."
   }
 }
+
+variable "gke_boot_disk_cmek_enabled" {
+  description = "Activa CMEK para discos de arranque en la creación de GKE. Un clúster existente puede requerir recreación."
+  type        = bool
+  default     = false
+}

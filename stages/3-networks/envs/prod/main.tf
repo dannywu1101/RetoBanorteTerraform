@@ -45,9 +45,10 @@ module "spoke" {
   project_id = local.project_id
   env        = local.env
 
-  subnets            = var.subnets
-  proxy_only_subnets = var.proxy_only_subnets
-  psa_cidr           = var.psa_cidr
+  subnets                    = var.subnets
+  proxy_only_subnets         = var.proxy_only_subnets
+  psa_cidr                   = var.psa_cidr
+  additional_psa_range_names = google_compute_global_address.ids[*].name
 
   hub_network_self_link = local.shared.hub_network_self_link
   hub_network_name      = local.shared.hub_network_name

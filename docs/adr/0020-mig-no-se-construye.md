@@ -1,5 +1,10 @@
 # ADR 0020 — No se construye un módulo de MIG
 
+**Actualización del 2 de diciembre de 2026.** La rama `codex/terraform-completion`
+agrega [un MIG regional opcional](../../modules/compute-mig/README.md) para una
+imagen endurecida. GKE conserva su función para la demo. El MIG se probó en
+local con un proveedor simulado y sigue pendiente de desplegar en GCP.
+
 - **Estado:** aceptada por el equipo el 23 de noviembre de 2026, sin respuesta de Banorte (ADR 0018). No hay código de MIG en el repositorio.
 - **Fecha:** 2026-11-23
 

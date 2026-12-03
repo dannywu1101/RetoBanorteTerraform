@@ -128,8 +128,8 @@ hecho:
 5. Probar el reenvío DNS contra un DNS **fuera de GCP** (la oficina real, con
    la ventana de Banorte): una VPC simulada no sirve como destino
    ([runbook](docs/runbooks/prueba-oficina-simulada-2026-11-26.md)).
-6. CMEK en los discos de arranque de los nodos de GKE (regla 4; podría
-   recrear el clúster de dev).
+6. Verificar CMEK en los discos de arranque de GKE en un despliegue real.
+   En dev, coordinar el cambio porque podría requerir recrear el clúster.
 7. Poner el secreto `INFRACOST_API_KEY` y dar el permiso de facturación para el
    presupuesto.
 8. Borrar los 3 restos de la red de prod (Private Service Access).
@@ -151,6 +151,29 @@ encendido, y el script de inventario ya distingue lo que administra Google.
   no impide fusionar. En el plan gratuito con repo privado no hay forma de
   impedirlo; solo con GitHub Pro/Team o haciendo público el repositorio
   (decisión del dueño).
+
+## Configuración de componentes opcionales
+
+Estos cambios se pueden planear localmente por raíz con un archivo `terraform.tfvars`. En GitHub Actions, cada variable de repositorio de la tabla recibe un objeto JSON y se aplica a la misma raíz en CI, Políticas, Apply y Drift.
+
+| Raíz | Variable de GitHub | Parámetros |
+|---|---|---|
+| `shared` | `TF_SHARED_INPUTS` | `onprem_dns_domain`, `onprem_dns_servers`, `onprem_cidrs` y parámetros de VPN compatibles con el [ejemplo del hub](stages/3-networks/envs/shared/terraform.tfvars.example) |
+| `observability` | `TF_OBSERVABILITY_INPUTS` | `budget_enabled`, `billing_account`, `budget_monthly_amount`. La cuenta de facturación debe otorgar acceso a las identidades de plan y apply. |
+| `workloads-dev` | `TF_WORKLOADS_DEV_INPUTS` | `filestore_enabled`, `gke_boot_disk_cmek_enabled`, `ilb_https_certificates` |
+| `prod` (red) | `TF_NETWORK_PROD_INPUTS` | `ids_reserve_range`, `ids_enabled` |
+| `workloads-prod` | `TF_WORKLOADS_PROD_INPUTS` | `public_ingress` con `domain` y `zonal_neg_ids`, y `compute_mig_image` |
+
+- **VPN real.** Acordar la configuración BGP y el retorno de `35.199.192.0/19` con la oficina. `vpn_shared_secret_id` recibe la referencia de Secret Manager. La identidad que planifica también debe poder leer el valor cuando se habilite la VPN real. Antes de usar la clave real en el pipeline de PR, resolver el acceso a la clave y al estado descrito en el [ADR 0005](docs/adr/0005-secreto-vpn-en-estado.md).
+- **Filestore en dev.** Aplicar los permisos de `0-bootstrap` y la llave regional de `2-security` antes de habilitar `filestore_enabled`. La instancia usa la conexión Private Service Access de dev y exporta `filestore_export_path`.
+- **CMEK de arranque de GKE.** Las raíces de QA y prod lo configuran por defecto para clústeres nuevos. En dev queda apagado para evitar un reemplazo no programado. Revisar el plan antes de habilitarlo en un clúster existente.
+- **HTTPS interno en dev.** Con Cloud Run y el balanceador habilitados, proporcionar certificados regionales de Certificate Manager y permiso a la cuenta de apply para usarlos. Indicar sus IDs en `ilb_https_certificates`. Con certificados configurados, se usa el listener HTTPS.
+- **HTTPS público en prod.** Establecer `PROD_PUBLIC_NEG_ENABLED=true` en GitHub para que Build incluya el [Service para NEGs](app/demo/standalone-neg.yaml) en el paquete. Promover el digest en prod con Config Sync. Para agregar el backend de DR, desplegar allá la app y el mismo Service. Leer los nombres y zonas de la anotación `cloud.google.com/neg-status`, configurar los IDs zonales en `public_ingress.zonal_neg_ids` y apuntar el registro A del dominio a `public_ingress_ip`. El certificado se activa después de propagar el DNS. El balanceador usa Cloud Armor y puede enviar tráfico a backends saludables de ambas regiones. La promoción de Cloud SQL sigue el [runbook de conmutación](docs/runbooks/conmutacion-dr.md). Para retirar el ingreso, aplicar primero con `public_ingress = null`. Después retirar el Service para que GKE pueda borrar los NEGs.
+
+- **Cloud IDS en prod.** Aplicar primero el permiso de `0-bootstrap`. La raíz de red de prod habilita la API de IDS en el proyecto del spoke. Con `ids_reserve_range=true` se agrega `10.30.224.0/20` a la conexión Private Service Access. Con `ids_enabled=true` también se espeja el tráfico de las subredes de cargas a un endpoint por región. Para retirar los endpoints, desactivar `ids_enabled` primero y conservar el rango hasta confirmar que el productor lo liberó.
+- **MIG de prod.** `compute_mig_image` recibe el ID de una imagen endurecida que sirve `GET /healthz` en el puerto 8080. El grupo privado regional usa CMEK, Shielded VM, autorreparación y autoescalado. GKE sigue sirviendo la aplicación demo.
+- **Disponibilidad de prod.** El balanceador público crea un uptime check HTTPS de un minuto en Cloud Monitoring. Iniciar el periodo de medición cuando el certificado esté activo y los backends estén listos.
+- **Security Command Center.** Después de activar SCC en la organización, `scripts/medir-scc.sh ID_ORGANIZACION [UBICACION]` cuenta hallazgos activos críticos y altos, incluidos los silenciados. Correrlo para cada ubicación configurada y usar el reporte del benchmark para verificar la cobertura CIS.
 
 ## Arquitectura en un minuto
 

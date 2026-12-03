@@ -16,6 +16,7 @@ override_data {
         usc1 = {
           id                    = "projects/bnt-sandbox-test/regions/us-central1/subnetworks/bnt-dev-net-spoke-usc1-snet"
           self_link             = "https://www.googleapis.com/compute/v1/projects/bnt-sandbox-test/regions/us-central1/subnetworks/bnt-dev-net-spoke-usc1-snet"
+          cidr                  = "10.10.0.0/20"
           secondary_range_names = ["gke-pods", "gke-services"]
         }
       }
@@ -38,12 +39,13 @@ override_data {
     outputs = {
       kms_keys = {
         dev-usc1 = {
-          sql     = "projects/bnt-sandbox-test/locations/us-central1/keyRings/bnt-dev-sec-usc1-kr/cryptoKeys/sql"
-          gcs     = "projects/bnt-sandbox-test/locations/us-central1/keyRings/bnt-dev-sec-usc1-kr/cryptoKeys/gcs"
-          gke     = "projects/bnt-sandbox-test/locations/us-central1/keyRings/bnt-dev-sec-usc1-kr/cryptoKeys/gke"
-          secrets = "projects/bnt-sandbox-test/locations/us-central1/keyRings/bnt-dev-sec-usc1-kr/cryptoKeys/secrets"
-          redis   = "projects/bnt-sandbox-test/locations/us-central1/keyRings/bnt-dev-sec-usc1-kr/cryptoKeys/redis"
-          run     = "projects/bnt-sandbox-test/locations/us-central1/keyRings/bnt-dev-sec-usc1-kr/cryptoKeys/run"
+          sql       = "projects/bnt-sandbox-test/locations/us-central1/keyRings/bnt-dev-sec-usc1-kr/cryptoKeys/sql"
+          gcs       = "projects/bnt-sandbox-test/locations/us-central1/keyRings/bnt-dev-sec-usc1-kr/cryptoKeys/gcs"
+          gke       = "projects/bnt-sandbox-test/locations/us-central1/keyRings/bnt-dev-sec-usc1-kr/cryptoKeys/gke"
+          secrets   = "projects/bnt-sandbox-test/locations/us-central1/keyRings/bnt-dev-sec-usc1-kr/cryptoKeys/secrets"
+          redis     = "projects/bnt-sandbox-test/locations/us-central1/keyRings/bnt-dev-sec-usc1-kr/cryptoKeys/redis"
+          filestore = "projects/bnt-sandbox-test/locations/us-central1/keyRings/bnt-dev-sec-usc1-kr/cryptoKeys/filestore"
+          run       = "projects/bnt-sandbox-test/locations/us-central1/keyRings/bnt-dev-sec-usc1-kr/cryptoKeys/run"
         }
       }
       image_repository_url = "us-central1-docker.pkg.dev/bnt-sandbox-test/bnt-common-images"
@@ -540,5 +542,42 @@ run "sonda_onprem_encendida" {
   assert {
     condition     = strcontains(google_compute_instance.onprem_probe[0].metadata_startup_script, "PRUEBA-ONPREM") && strcontains(google_compute_instance.onprem_probe[0].metadata_startup_script, "host.oficina.bnt.internal")
     error_message = "El script de arranque debe correr la prueba y marcar sus líneas con PRUEBA-ONPREM."
+  }
+}
+
+run "filestore_apagado_por_defecto" {
+  command = plan
+
+  assert {
+    condition     = length(module.filestore) == 0 && output.filestore_export_path == null
+    error_message = "Filestore debe estar apagado por defecto."
+  }
+}
+
+run "filestore_privado_en_dev" {
+  command = plan
+
+  variables {
+    filestore_enabled = true
+  }
+
+  assert {
+    condition     = module.filestore[0].name == "bnt-dev-app-filestore"
+    error_message = "Con el interruptor habilitado, dev debe planear un Filestore privado."
+  }
+}
+
+run "balanceador_https_con_certificado_regional" {
+  command = plan
+
+  variables {
+    run_image_digest       = "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    ilb_enabled            = true
+    ilb_https_certificates = ["projects/bnt-sandbox-test/locations/us-central1/certificates/demo"]
+  }
+
+  assert {
+    condition     = keys(module.ilb[0].forwarding_rule_ids) == ["https"]
+    error_message = "Con un certificado regional, el balanceador debe escuchar únicamente en HTTPS."
   }
 }

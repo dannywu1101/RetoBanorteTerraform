@@ -1,5 +1,5 @@
 # Regla etiquetas: todo recurso que admite etiquetas debe traer las 5 de la
-# especificación de Banorte, con valor no vacío.
+# especificación de Banorte, con valor no vacío y managed_by=terraform.
 #
 # Qué recursos "admiten etiquetas": los que tienen el atributo
 # terraform_labels en el plan. El proveedor de Google lo agrega solo a los
@@ -16,7 +16,16 @@ etiquetas_obligatorias := {"env", "app", "owner", "cost_center", "managed_by"}
 
 # Claves de etiquetas presentes. Una clave cuyo valor se conocerá hasta el
 # apply cuenta como presente (aparece en after_unknown).
-claves_conocidas(etiquetas) := {k | some k, v in etiquetas; v != ""}
+claves_conocidas(etiquetas) := {k |
+	some k, v in etiquetas
+	is_string(v)
+	trim_space(v) != ""
+	etiqueta_valida(k, v)
+}
+
+etiqueta_valida(k, _) if k != "managed_by"
+
+etiqueta_valida("managed_by", "terraform") := true
 
 claves_por_conocer(marcas) := {k | some k, v in marcas; v == true} if is_object(marcas)
 
@@ -42,5 +51,5 @@ deny contains msg if {
 	claves := etiquetas_de(rc)
 	faltan := etiquetas_obligatorias - claves
 	count(faltan) > 0
-	msg := sprintf("%s: faltan etiquetas obligatorias: %s [etiquetas]", [rc.address, concat(", ", sort(faltan))])
+	msg := sprintf("%s: etiquetas obligatorias faltantes o inválidas: %s [etiquetas]", [rc.address, concat(", ", sort(faltan))])
 }
