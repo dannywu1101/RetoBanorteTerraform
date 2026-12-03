@@ -22,3 +22,14 @@ group_members = {
 # manage_groups      = true
 # pipeline_org_roles = [] # TODO(equipo): roles de organización de la cuenta de apply
 # log_retention_days = 30
+
+# Organización de prueba nueva (ADR 0028): grupos creados en la consola de
+# administración antes del apply, sin integrantes administrados aquí.
+# manage_groups = false
+# group_members = {}
+
+# Camino seguro de las políticas (ADR 0028; no existe modo de prueba).
+# org_policies_enabled  = true                      # false = ninguna política
+# org_policies_excluded = []                        # p. ej. ["gcp.resourceLocations"]
+# existing_org_policies = ["iam.disableServiceAccountKeyUpload"] # salida de gcloud org-policies list
+# logs_project_sequence = 1                         # sube si bnt-common-logs-01 está tomado
