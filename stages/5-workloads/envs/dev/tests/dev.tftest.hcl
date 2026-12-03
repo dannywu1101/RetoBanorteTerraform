@@ -613,3 +613,14 @@ run "sql_sufijo_de_dev_invalido" {
 
   expect_failures = [var.dev_sql_name_suffix]
 }
+
+run "gke_cifra_discos_de_arranque_con_cmek" {
+  command = plan
+
+  assert {
+    # El módulo gke ya prueba que encrypt_boot_disks pone la llave en
+    # auto_provisioning_defaults; aquí solo se fija el valor por defecto.
+    condition     = var.gke_boot_disk_cmek_enabled
+    error_message = "dev debe cifrar por defecto los discos de arranque de GKE con CMEK (regla 4)."
+  }
+}
