@@ -91,7 +91,7 @@ variable "psa_connection" {
 }
 
 variable "kms_key" {
-  description = "Llave KMS de la instancia, en la misma región que location. TODO: 2-security todavía no tiene llave ni permiso para Filestore."
+  description = "Llave KMS de la instancia, en la misma región que location."
   type        = string
 
   validation {

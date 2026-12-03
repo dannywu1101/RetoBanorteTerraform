@@ -222,3 +222,16 @@ run "falla_con_cuenta_de_apply_mal_escrita" {
 
   expect_failures = [var.apply_service_account]
 }
+
+run "cifra_discos_de_arranque_con_cmek" {
+  command = plan
+
+  variables {
+    encrypt_boot_disks = true
+  }
+
+  assert {
+    condition     = google_container_cluster.this.cluster_autoscaling[0].auto_provisioning_defaults[0].boot_disk_kms_key == var.secrets_kms_key
+    error_message = "Autopilot debe usar la llave regional para los discos de arranque cuando se activa CMEK."
+  }
+}

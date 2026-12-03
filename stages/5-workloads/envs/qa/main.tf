@@ -72,6 +72,7 @@ module "gke" {
   region                  = local.region
   network_self_link       = local.network.network_self_link
   subnet_self_link        = local.network.subnets["usc1"].self_link
+  encrypt_boot_disks      = var.gke_boot_disk_cmek_enabled
   secrets_kms_key         = local.keys["gke"]
   master_authorized_cidrs = var.master_authorized_cidrs
   deletion_protection     = var.deletion_protection

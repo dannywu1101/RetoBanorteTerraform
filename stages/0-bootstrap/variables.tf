@@ -120,6 +120,8 @@ variable "apply_sa_roles" {
   default = [
     "roles/compute.networkAdmin",            # VPC, subredes, routers, NAT, VPN, peering
     "roles/compute.securityAdmin",           # políticas de firewall y Cloud Armor
+    "roles/ids.admin",                       # endpoints de Cloud IDS
+    "roles/compute.packetMirroringAdmin",    # permiso de espejado sobre las subredes de prod
     "roles/dns.admin",                       # zonas y políticas DNS
     "roles/servicenetworking.networksAdmin", # Private Service Access
     "roles/secretmanager.secretAccessor",    # leer la clave de la VPN real
@@ -142,6 +144,7 @@ variable "apply_sa_roles" {
     "roles/iam.serviceAccountAdmin",
     "roles/compute.instanceAdmin.v1", # VM del servidor LLM (ADR 0015)
     "roles/redis.admin",              # Memorystore (incluye leer la contraseña de AUTH, ADR 0017)
+    "roles/file.editor",              # instancias de Filestore
     "roles/run.admin",                # servicios de Cloud Run y sus invocadores
     # 6-observability
     "roles/logging.configWriter", # sinks de logs
@@ -168,6 +171,7 @@ variable "plan_sa_roles" {
   # el proyecto y CIS pide no usarlos (CKV_GCP_117).
   default = [
     "roles/compute.viewer",                      # redes, firewall, VPN, Cloud Armor
+    "roles/ids.viewer",                          # endpoints de Cloud IDS
     "roles/dns.reader",                          # zonas y políticas DNS
     "roles/secretmanager.viewer",                # metadatos de secretos (no su valor)
     "roles/cloudkms.viewer",                     # 2-security: keyrings y llaves
@@ -181,6 +185,7 @@ variable "plan_sa_roles" {
     "roles/container.viewer",     # 5-workloads: GKE
     "roles/cloudsql.viewer",      # 5-workloads: Cloud SQL
     "roles/redis.viewer",         # 5-workloads: Memorystore (no lee la contraseña de AUTH)
+    "roles/file.viewer",          # 5-workloads: Filestore
     "roles/run.viewer",           # 5-workloads: Cloud Run
     "roles/iam.securityReviewer", # leer políticas IAM (llaves, cuentas, proyecto)
     "roles/logging.viewer",       # 6-observability: sinks

@@ -68,6 +68,7 @@ module "gke" {
   region                  = local.region
   network_self_link       = local.network.network_self_link
   subnet_self_link        = local.network.subnets["usc1"].self_link
+  encrypt_boot_disks      = var.gke_boot_disk_cmek_enabled
   secrets_kms_key         = local.keys["gke"]
   master_authorized_cidrs = var.master_authorized_cidrs
 
@@ -113,6 +114,7 @@ module "sql" {
   psa_connection       = local.network.psa_connection_peering
   kms_key              = local.keys["sql"]
   tier                 = var.sql_tier
+  name_suffix          = var.dev_sql_name_suffix
   high_availability    = false
   iam_service_accounts = { app = google_service_account.app.email }
   deletion_protection  = var.deletion_protection

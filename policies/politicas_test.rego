@@ -186,3 +186,18 @@ test_cloud_sql_sin_etiquetas_falla if {
 	entrada := plan([cambio("google_sql_database_instance", {"settings": [{"user_labels": {"env": "dev"}}]})])
 	fallas("etiquetas", entrada) == 1
 }
+
+test_managed_by_distinto_de_terraform_falla if {
+	etiquetas := object.union(etiquetas_ok, {"managed_by": "manual"})
+	entrada := plan([
+		cambio("google_kms_crypto_key", {"terraform_labels": etiquetas}),
+		cambio("google_sql_database_instance", {"settings": [{"user_labels": etiquetas}]}),
+	])
+	fallas("etiquetas", entrada) == 2
+}
+
+test_etiqueta_con_solo_espacios_falla if {
+	etiquetas := object.union(etiquetas_ok, {"owner": "   "})
+	entrada := plan([cambio("google_kms_crypto_key", {"terraform_labels": etiquetas})])
+	fallas("etiquetas", entrada) == 1
+}

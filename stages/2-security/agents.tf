@@ -60,6 +60,15 @@ resource "google_project_service_identity" "backup_dr" {
   depends_on = [google_project_service.this]
 }
 
+resource "google_project_service_identity" "filestore" {
+  provider = google-beta
+
+  project = var.project_id
+  service = "file.googleapis.com"
+
+  depends_on = [google_project_service.this]
+}
+
 data "google_storage_project_service_account" "this" {
   project = var.project_id
 }

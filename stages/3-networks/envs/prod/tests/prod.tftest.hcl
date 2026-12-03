@@ -189,3 +189,41 @@ run "rangos_de_gke_en_la_region_de_dr" {
     error_message = "us-east4 debe tener su subred proxy-only y su Cloud NAT (salida de los nodos sin IP pública)."
   }
 }
+
+run "ids_apagado_por_defecto" {
+  command = plan
+
+  assert {
+    condition     = length(google_cloud_ids_endpoint.prod) == 0 && length(google_compute_global_address.ids) == 0
+    error_message = "La configuración base no debe crear endpoints ni reservar IPs para IDS."
+  }
+}
+
+run "ids_espeja_las_subredes_de_prod" {
+  command = plan
+
+  variables {
+    ids_reserve_range = true
+    ids_enabled       = true
+  }
+
+  assert {
+    condition     = toset(keys(google_cloud_ids_endpoint.prod)) == toset(["usc1", "use4"]) && toset(keys(google_compute_packet_mirroring.ids)) == toset(["usc1", "use4"])
+    error_message = "Cada región de prod debe crear un endpoint y una política de espejado."
+  }
+
+  assert {
+    condition     = google_compute_global_address.ids[0].address == "10.30.224.0" && google_compute_global_address.ids[0].purpose == "VPC_PEERING"
+    error_message = "IDS debe tener su propio rango de Private Service Access."
+  }
+}
+
+run "ids_requiere_rango_reservado" {
+  command = plan
+
+  variables {
+    ids_enabled = true
+  }
+
+  expect_failures = [var.ids_enabled]
+}
