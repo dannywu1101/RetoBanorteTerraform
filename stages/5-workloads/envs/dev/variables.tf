@@ -144,8 +144,10 @@ variable "ilb_enabled" {
   }
 }
 
+# true desde que dev se recrea (regla 4). Cambiarlo con el clúster vivo lo
+# recrea: este cambio solo se fusiona después de destruir dev.
 variable "gke_boot_disk_cmek_enabled" {
   description = "Activa CMEK para discos de arranque en la creación de GKE. Un clúster existente puede requerir recreación."
   type        = bool
-  default     = false
+  default     = true
 }
