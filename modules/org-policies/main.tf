@@ -2,8 +2,11 @@
 # Cubren las prohibiciones de la sección 3.3 de CLAUDE.md y la regla 5
 # (solo us-central1 y us-east4).
 #
-# SIN CONFIRMAR CONTRA GCP: los nombres de constraints salen de memoria y
-# mock_provider no los valida. Hay que comprobarlos en un apply real.
+# Nombres de constraints cotejados el 2 dic 2026 con la lista oficial (todos
+# existen y son heredados: booleanos salvo compute.vmExternalIpAccess y
+# gcp.resourceLocations, que son de lista):
+#   https://docs.cloud.google.com/resource-manager/docs/organization-policy/org-policy-constraints
+# mock_provider no los valida: que GCP acepte cada política solo se ve al aplicar.
 #
 # Las políticas no admiten etiquetas, por eso el módulo no tiene `labels`.
 

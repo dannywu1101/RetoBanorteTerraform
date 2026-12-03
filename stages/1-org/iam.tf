@@ -1,8 +1,11 @@
 # Permisos por grupo (tabla de la sección 6 de la propuesta y CLAUDE.md §3.2).
 # Siempre a grupos, nunca a personas: modules/iam rechaza cualquier user:.
 #
-# SIN CONFIRMAR CONTRA GCP: los nombres de los roles salen de memoria y
-# mock_provider no los valida.
+# Nombres de los roles cotejados el 2 dic 2026 con la referencia oficial
+# (https://docs.cloud.google.com/iam/docs/roles-permissions/<servicio>): todos
+# existen con esa ortografía. orgpolicy.policyAdmin solo se puede dar en la
+# organización, y así se da aquí. mock_provider no los valida: que GCP acepte
+# cada permiso solo se ve al aplicar.
 locals {
   security_roles = [
     "roles/cloudkms.admin",

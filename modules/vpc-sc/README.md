@@ -10,7 +10,8 @@ Manager) para que solo se usen desde dentro.
 
 > Código **sin desplegar**: necesita una organización de GCP, que el proyecto no
 > tiene. Los nombres de servicios, `RESTRICTED-SERVICES` y el comodín `*` de las
-> reglas de entrada están **sin confirmar contra GCP**.
+> reglas de entrada se cotejaron con la documentación el 2 dic 2026 (fuentes en
+> `main.tf`); falta verlos en un apply real.
 > VPC-SC protege las APIs de Google, no el tráfico del balanceador interno.
 
 <!-- BEGIN_TF_DOCS -->
@@ -48,7 +49,7 @@ No modules.
 | <a name="input_organization_id"></a> [organization\_id](#input\_organization\_id) | ID numérico de la organización de GCP. TODO: depende de la decisión pendiente 3 de CLAUDE.md (ID real de la organización); no tiene valor por defecto. | `string` | n/a | yes |
 | <a name="input_perimeter_name"></a> [perimeter\_name](#input\_perimeter\_name) | Nombre del perímetro de servicio. La API solo admite letras, dígitos y guion bajo, y debe empezar con letra (por eso no lleva guiones). | `string` | `"bnt_prod_perimeter"` | no |
 | <a name="input_project_numbers"></a> [project\_numbers](#input\_project\_numbers) | Proyectos dentro del perímetro: alias => número de proyecto (no el ID). Normalmente solo los de prod; el número sale de 4-projects. | `map(string)` | n/a | yes |
-| <a name="input_restricted_services"></a> [restricted\_services](#input\_restricted\_services) | APIs de Google que el perímetro restringe. Nombres escritos de memoria: sin confirmar contra GCP. | `set(string)` | <pre>[<br/>  "sqladmin.googleapis.com",<br/>  "storage.googleapis.com",<br/>  "redis.googleapis.com",<br/>  "file.googleapis.com",<br/>  "secretmanager.googleapis.com"<br/>]</pre> | no |
+| <a name="input_restricted_services"></a> [restricted\_services](#input\_restricted\_services) | APIs de Google que el perímetro restringe. Las cinco por defecto están en la lista oficial de productos soportados (cotejado el 2 dic 2026). | `set(string)` | <pre>[<br/>  "sqladmin.googleapis.com",<br/>  "storage.googleapis.com",<br/>  "redis.googleapis.com",<br/>  "file.googleapis.com",<br/>  "secretmanager.googleapis.com"<br/>]</pre> | no |
 
 ## Outputs
 

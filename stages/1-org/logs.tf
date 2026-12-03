@@ -30,7 +30,7 @@ module "logs_project" {
 
   folder_key      = "common"
   function        = "logs"
-  sequence        = 1
+  sequence        = var.logs_project_sequence
   folder_id       = module.folders.folder_ids["common"]
   billing_account = var.billing_account
 

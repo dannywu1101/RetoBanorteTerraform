@@ -7,6 +7,10 @@
 > falle en el primer intento y anótalo en este archivo.
 
 **Cuándo:** el día que el equipo tenga una organización de GCP. Hoy no aplica.
+
+> **Organización de prueba nueva (2 dic 2026): lee primero la sección 0.**
+> Resume el orden decidido en el ADR 0028. Las secciones 1 a 10 siguen
+> valiendo para el detalle de cada raíz.
 **Quién:** una persona con permisos sobre la organización (ver 1.4). No el pipeline.
 **Duración:** desconocida. Nunca se ha medido.
 
@@ -26,6 +30,50 @@ Cómo leer este documento:
 
 > En los comandos, `BUCKET` es la salida `state_bucket` de `0-bootstrap`.
 > Todos se corren desde `gcp-datacenter/`.
+
+---
+
+## 0. Organización de prueba nueva desde cero (ADR 0028)
+
+**Nunca ejecutado.** Orden para una organización **nueva y vacía**; el sandbox
+no se toca ni se migra. Todo en local, con credenciales de usuario del
+superadministrador del dominio nuevo, desde un **clon limpio** del
+repositorio (el `backend.tf` de `0-bootstrap` apunta al bucket del sandbox).
+
+Antes del cronómetro (sin medir):
+
+1. Organización creada; roles de la persona que aplica (ADR 0028, punto 7);
+   Billing Account User en la cuenta de facturación.
+2. Los cuatro grupos `gcp-*` creados en la consola de administración, con
+   cuentas del dominio (`manage_groups = false`). `iam.tf` da permisos a los
+   cuatro: si falta uno, el apply de `1-org` falla.
+3. `compute.skipDefaultNetworkCreation` forzada en la organización con
+   `gcloud`, **antes** de crear el proyecto semilla.
+4. Proyecto semilla creado con `gcloud` en la raíz de la organización, con
+   facturación y APIs base.
+5. Políticas que ya trae la organización:
+   `gcloud org-policies list --organization=ORG_ID`. Las que coincidan con las
+   7 de `1-org` van a `existing_org_policies` (se importan; si no, 409).
+
+Con cronómetro:
+
+| Paso | Raíz | Notas |
+|---|---|---|
+| 1 | `0-bootstrap` | Estado local con un `backend_override.tf` (`backend "local" {}`, ignorado por git); `state_admin_groups` y `kms_admin_groups` vacíos. Después: borrar el override e `init -migrate-state -backend-config="bucket=$BUCKET"` |
+| 2 | `1-org` | `manage_groups = false`, `existing_org_policies`, y `USER_PROJECT_OVERRIDE=true GOOGLE_BILLING_PROJECT=<semilla>` |
+| 3 | `4-projects` | `attach_shared_vpc = false` en los tres; `vpc_sc_dry_run = true`; mismo proyecto de cuota |
+| 4 | `2-security` | `project_id` = semilla |
+| 5 | `3-networks/shared` y `3-networks/dev` | `mode = "sandbox"`, `hub_project_id` = semilla |
+| 6 | `6-observability` | `project_id` = semilla |
+| 7 | `5-workloads/dev` | |
+
+Después: `terraform plan -detailed-exitcode` en cada raíz; salida 0 = sin
+cambios. Las etapas 2, 3, 5 y 6 quedan en el proyecto semilla, no en los
+proyectos de `4-projects` (desviación del ADR 0028).
+
+Si una creación falla por ubicación, agrega `gcp.resourceLocations` a
+`org_policies_excluded` y vuelve a aplicar `1-org`. Si hay que apagar todas
+las políticas: `org_policies_enabled = false`.
 
 ---
 
@@ -439,23 +487,27 @@ Empezar con las 7 políticas en `dry_run` y forzarlas después. Por qué:
   operaciones que hoy funcionan.
 - En modo de prueba solo se registra lo que se habría bloqueado.
 
-### 6.2 Lo que el código permite hoy (léelo: no es lo que esperas)
+### 6.2 Corrección (2 dic 2026): estas 7 NO admiten modo de prueba
 
-- `modules/org-policies` **sí** tiene `dry_run` (valor por defecto `false`).
-  Con `true` escribe las reglas en `dry_run_spec` en vez de `spec`.
-- `stages/1-org/policies.tf` **no** le pasa `dry_run` al módulo ni la raíz
-  tiene una variable para ello. **Tal como está, `1-org` aplica las 7
-  políticas forzadas desde el primer apply.**
+La recomendación de 6.1 no se puede cumplir. Según la
+[documentación](https://docs.cloud.google.com/resource-manager/docs/organization-policy/dry-run-policy),
+`dry_run_spec` solo se acepta con constraints personalizadas, administradas
+(`*.managed.*`) y cuatro heredadas (`gcp.restrictServiceUsage`,
+`gcp.restrictEndpointUsage`, `gcp.restrictTLSVersion`,
+`gcp.restrictTLSCipherSuites`). Las 7 de `1-org` son heredadas: con
+`dry_run_spec` la API devuelve error. `modules/org-policies` ahora lo rechaza
+en el plan.
 
-Para empezar en modo de prueba hace falta **un cambio de código por PR**
-antes de aplicar: una variable en `stages/1-org` que llegue al `dry_run` del
-módulo, con su prueba. No está hecho. No lo resuelvas con un cambio local sin
-commit.
+Lo que sí hay en `1-org` (ADR 0028):
 
-El interruptor es uno para las 7: el módulo no deja probar unas y forzar otras.
+- `org_policies_enabled = false`: ninguna política.
+- `org_policies_excluded`: deja fuera las que se indiquen.
+- `existing_org_policies`: importa las que la organización ya trae.
 
-**Sin confirmar:** que GCP acepte `dry_run_spec` para cada una de estas 7
-constraints.
+Ninguna de las 7 bloquea el camino de arranque (Workload Identity Federation
+sin llaves, nodos de GKE privados, Cloud SQL privado, buckets sin acceso
+público). El riesgo real de quedarse fuera es `iam.allowedPolicyMemberDomains`,
+que la organización nueva ya trae forzada y que bloquea cuentas `@gmail.com`.
 
 ### 6.3 `gcp.resourceLocations` y los buckets `_Default` de Cloud Logging
 
@@ -466,10 +518,13 @@ Desviación 8 del ADR 0021. **Sin confirmar si choca.**
 - Si la política impide crearlos, fallaría la creación de **cualquier**
   proyecto nuevo: `bnt-common-logs-01` y los tres de `4-projects`.
 
+La [documentación](https://docs.cloud.google.com/resource-manager/docs/organization-policy/defining-locations)
+dice que la constraint no afecta a los recursos globales (cotejado el 2 dic
+2026; no visto en GCP).
+
 Qué hacer: si la creación de un proyecto falla con un error de ubicación,
-esta es la primera sospecha. No hay arreglo escrito. Las opciones (ninguna
-probada) pasan por cambiar código: modo de prueba para las políticas (6.2) o
-quitar regiones con `allowed_locations = []`, que hoy tampoco expone la raíz.
+agrega `gcp.resourceLocations` a `org_policies_excluded` en
+`terraform.tfvars` de `1-org` y vuelve a aplicar.
 
 ### 6.4 Otras dos a vigilar
 
@@ -557,12 +612,12 @@ Cada fila hay que comprobarla en el primer plan o apply real.
 
 | # | Qué | Dónde está anotado |
 |---|---|---|
-| 1 | Nombres de las 7 constraints | `modules/org-policies`, `stages/1-org` |
-| 2 | Nombres de todos los roles de `iam.tf` | `stages/1-org/iam.tf` |
+| 1 | Nombres de las 7 constraints. **Cotejados en la documentación el 2 dic 2026: existen** | `modules/org-policies`, `stages/1-org` |
+| 2 | Nombres de todos los roles de `iam.tf`. **Cotejados el 2 dic 2026: existen** | `stages/1-org/iam.tf` |
 | 3 | Que esos roles se puedan dar en carpeta u organización como está escrito | `modules/iam` (lo valida GCP al aplicar) |
 | 4 | `gcp.resourceLocations` contra los buckets `_Default` de Cloud Logging | ADR 0021, `stages/1-org` |
 | 5 | `storage.publicAccessPrevention` y `sql.restrictPublicIp` contra recursos existentes | `stages/1-org` |
-| 6 | Que `dry_run_spec` valga para las 7 constraints | este runbook (6.2) |
+| 6 | Que `dry_run_spec` valga para las 7 constraints. **No vale** (documentación, 6.2) | este runbook (6.2) |
 | 7 | Orden de creación del bucket de logs (agente de Storage leído con `data`) | `stages/1-org` |
 | 8 | ID `bnt-common-logs-01` disponible | `stages/1-org` |
 | 9 | ID `bnt-dev-app-01`, `bnt-qa-app-01` y `bnt-prod-app-01` disponibles | `stages/4-projects`, ADR 0021 |
