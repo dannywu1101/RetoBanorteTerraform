@@ -54,17 +54,21 @@ runs:
         esac
         echo "ROOT_DIR=$dir" >> "$GITHUB_ENV"
 
+    # Una acción compuesta no puede leer el contexto `vars` ("Unrecognized
+    # named-value: 'vars'"). Las variables TF_*_INPUTS las pone el workflow en
+    # su env (ci, politicas, apply y drift) y aquí se leen del entorno; si no
+    # están definidas, el paso no hace nada.
     - name: Configuración opcional de la raíz
       shell: bash
       env:
         ROOT: ${{ inputs.root }}
-        SHARED_INPUTS: ${{ vars.TF_SHARED_INPUTS }}
-        OBSERVABILITY_INPUTS: ${{ vars.TF_OBSERVABILITY_INPUTS }}
-        DEV_INPUTS: ${{ vars.TF_WORKLOADS_DEV_INPUTS }}
-        PROD_NETWORK_INPUTS: ${{ vars.TF_NETWORK_PROD_INPUTS }}
-        PROD_INPUTS: ${{ vars.TF_WORKLOADS_PROD_INPUTS }}
       run: |
         set -euo pipefail
+        SHARED_INPUTS="${TF_SHARED_INPUTS:-}"
+        OBSERVABILITY_INPUTS="${TF_OBSERVABILITY_INPUTS:-}"
+        DEV_INPUTS="${TF_WORKLOADS_DEV_INPUTS:-}"
+        PROD_NETWORK_INPUTS="${TF_NETWORK_PROD_INPUTS:-}"
+        PROD_INPUTS="${TF_WORKLOADS_PROD_INPUTS:-}"
         case "$ROOT" in
           shared)
             config="$SHARED_INPUTS"
