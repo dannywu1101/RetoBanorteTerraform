@@ -9,10 +9,17 @@ CLAUDE.md:
 - Sin IP pública en VMs (`compute.vmExternalIpAccess`, niega todo).
 - Solo us-central1 y us-east4 (`gcp.resourceLocations`).
 
-Con `dry_run = true` las políticas solo se auditan (`dry_run_spec`).
+Con `dry_run = true` las políticas solo se auditan (`dry_run_spec`). **Ojo:**
+GCP solo acepta `dry_run_spec` con constraints administradas (`*.managed.*`) y
+cuatro heredadas (`gcp.restrictServiceUsage`, `gcp.restrictEndpointUsage`,
+`gcp.restrictTLSVersion`, `gcp.restrictTLSCipherSuites`)
+([dry-run](https://docs.cloud.google.com/resource-manager/docs/organization-policy/dry-run-policy)).
+Las constraints por defecto son heredadas: una validación rechaza `dry_run = true`
+con ellas o con `allowed_locations` para que no falle hasta el apply.
 
-> ⚠️ Sin confirmar contra GCP: los nombres de constraints salen de memoria y
-> `mock_provider` no los valida. Código sin desplegar: no hay organización de GCP.
+> Nombres de constraints cotejados el 2 dic 2026 con la
+> [lista oficial](https://docs.cloud.google.com/resource-manager/docs/organization-policy/org-policy-constraints).
+> `mock_provider` no los valida: falta verlos en un apply real.
 
 ## Uso
 
@@ -59,7 +66,7 @@ No modules.
 | <a name="input_allowed_locations"></a> [allowed\_locations](#input\_allowed\_locations) | Regiones permitidas para crear recursos (gcp.resourceLocations). Lista vacía = no se crea la política. | `list(string)` | <pre>[<br/>  "us-central1",<br/>  "us-east4"<br/>]</pre> | no |
 | <a name="input_boolean_constraints"></a> [boolean\_constraints](#input\_boolean\_constraints) | Constraints booleanas que se fuerzan (enforce = TRUE), sin el prefijo constraints/. Las políticas extra de la decisión 5 las pasa la raíz 1-org. | `set(string)` | <pre>[<br/>  "iam.disableServiceAccountKeyCreation",<br/>  "compute.skipDefaultNetworkCreation"<br/>]</pre> | no |
 | <a name="input_deny_all_constraints"></a> [deny\_all\_constraints](#input\_deny\_all\_constraints) | Constraints de lista a las que se les niega todo valor (deny\_all = TRUE), sin el prefijo constraints/. | `set(string)` | <pre>[<br/>  "compute.vmExternalIpAccess"<br/>]</pre> | no |
-| <a name="input_dry_run"></a> [dry\_run](#input\_dry\_run) | true = las políticas solo se auditan (dry\_run\_spec) y no se aplican. | `bool` | `false` | no |
+| <a name="input_dry_run"></a> [dry\_run](#input\_dry\_run) | true = las políticas solo se auditan (dry\_run\_spec) y no se aplican. Solo vale con constraints administradas (*.managed.*) o las cuatro heredadas que admiten modo de prueba, y sin allowed\_locations. | `bool` | `false` | no |
 | <a name="input_parent"></a> [parent](#input\_parent) | Dónde se aplican las políticas: organizations/<n>, folders/<n> o projects/<id>. | `string` | n/a | yes |
 
 ## Outputs

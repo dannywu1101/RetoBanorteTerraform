@@ -348,3 +348,79 @@ run "falla_con_grupo_desconocido" {
 
   expect_failures = [var.group_members]
 }
+
+# Camino seguro (ADR 0028): sin políticas en el primer apply.
+run "sin_politicas_si_se_apagan" {
+  command = plan
+
+  variables {
+    org_policies_enabled = false
+  }
+
+  assert {
+    condition     = length(module.org_policies.policy_names) == 0
+    error_message = "Con org_policies_enabled = false no debe crearse ninguna política."
+  }
+}
+
+# Alcance mínimo: se deja fuera gcp.resourceLocations y quedan las otras 6.
+run "excluye_ubicaciones" {
+  command = plan
+
+  variables {
+    org_policies_excluded = ["gcp.resourceLocations"]
+  }
+
+  assert {
+    condition     = length(module.org_policies.policy_names) == 6 && !contains(keys(module.org_policies.policy_names), "gcp.resourceLocations")
+    error_message = "Con gcp.resourceLocations excluida deben quedar 6 políticas, sin la de ubicaciones."
+  }
+}
+
+# Secure by default: la política que ya existe se importa en vez de crearse.
+run "importa_politicas_existentes" {
+  command = plan
+
+  variables {
+    existing_org_policies = ["iam.disableServiceAccountKeyUpload", "iam.allowedPolicyMemberDomains"]
+  }
+
+  # El proveedor simulado no importa: se le da el recurso ya existente.
+  override_resource {
+    target = module.org_policies.google_org_policy_policy.boolean["iam.disableServiceAccountKeyUpload"]
+    values = { name = "organizations/123456789012/policies/iam.disableServiceAccountKeyUpload" }
+  }
+
+  assert {
+    condition     = local.import_boolean == toset(["iam.disableServiceAccountKeyUpload"])
+    error_message = "Solo deben importarse las políticas existentes que esta raíz administra."
+  }
+
+  assert {
+    condition     = length(local.import_deny_all) == 0 && length(local.import_locations) == 0
+    error_message = "No hay políticas de lista ni de ubicaciones que importar."
+  }
+}
+
+run "proyecto_de_logs_con_otro_consecutivo" {
+  command = plan
+
+  variables {
+    logs_project_sequence = 2
+  }
+
+  assert {
+    condition     = module.logs_project.project_id == "bnt-common-logs-02"
+    error_message = "logs_project_sequence debe cambiar el ID del proyecto de logs."
+  }
+}
+
+run "falla_con_exclusion_desconocida" {
+  command = plan
+
+  variables {
+    org_policies_excluded = ["iam.allowedPolicyMemberDomains"]
+  }
+
+  expect_failures = [var.org_policies_excluded]
+}

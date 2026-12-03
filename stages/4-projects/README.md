@@ -124,10 +124,18 @@ a `vpc_sc_dry_run = false` es una decisión aparte, después de revisar esos reg
   `5-workloads` despliega.
 - Que `anthosconfigmanagement.googleapis.com` y `gkehub.googleapis.com` se
   puedan habilitar en un proyecto sin más requisitos.
-- Si el proveedor necesita un proyecto de cuota (`user_project_override` y
-  `billing_project`) para Access Context Manager.
-- Todo lo que `modules/vpc-sc` marca como sin confirmar: `RESTRICTED-SERVICES`,
-  los nombres de los servicios restringidos y el comodín `*` de las reglas de entrada.
+- **Confirmado en la documentación (2 dic 2026):** con credenciales de usuario,
+  Access Context Manager pide proyecto de cuota (`USER_PROJECT_OVERRIDE=true` y
+  `GOOGLE_BILLING_PROJECT=<proyecto>`) o devuelve 403 (registry del proveedor,
+  `access_context_manager_access_policy`).
+- `RESTRICTED-SERVICES`, los cinco servicios restringidos y los comodines `*`
+  de la regla de entrada se cotejaron con la documentación (ver
+  `modules/vpc-sc/main.tf`); falta verlos en un apply real.
+- Los roles que nombra este README (`roles/billing.user`,
+  `roles/compute.xpnAdmin`, `roles/accesscontextmanager.policyAdmin`,
+  `roles/resourcemanager.projectCreator`) existen (cotejado el 2 dic 2026,
+  https://docs.cloud.google.com/iam/docs/roles-permissions). `billing.user` se
+  da sobre la cuenta de facturación, no en una carpeta.
 - Que las cuentas del pipeline, que viven fuera del perímetro, puedan aplicar
   en prod con esa regla de entrada cuando el perímetro bloquee.
 - Que deshabilitar la cuenta por defecto de Compute Engine funcione en el mismo

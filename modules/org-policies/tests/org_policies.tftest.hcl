@@ -91,11 +91,16 @@ run "en_carpeta" {
   }
 }
 
+# GCP solo admite dry_run_spec con constraints administradas (y cuatro
+# heredadas): la prueba usa constraints administradas y sin ubicaciones.
 run "modo_auditoria" {
   command = plan
 
   variables {
-    dry_run = true
+    dry_run              = true
+    boolean_constraints  = ["iam.managed.disableServiceAccountKeyCreation"]
+    deny_all_constraints = []
+    allowed_locations    = []
   }
 
   assert {
@@ -136,4 +141,28 @@ run "falla_con_constraint_mal_escrito" {
   }
 
   expect_failures = [var.boolean_constraints]
+}
+
+# Con las constraints heredadas por defecto, dry_run_spec lo rechaza la API.
+run "falla_modo_auditoria_con_constraints_heredadas" {
+  command = plan
+
+  variables {
+    dry_run = true
+  }
+
+  expect_failures = [var.dry_run]
+}
+
+# gcp.resourceLocations tampoco admite modo de prueba.
+run "falla_modo_auditoria_con_ubicaciones" {
+  command = plan
+
+  variables {
+    dry_run              = true
+    boolean_constraints  = ["iam.managed.disableServiceAccountKeyCreation"]
+    deny_all_constraints = []
+  }
+
+  expect_failures = [var.dry_run]
 }

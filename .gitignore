@@ -5,6 +5,13 @@
 crash.log
 crash.*.log
 
+# Archivos override locales (p. ej. backend_override.tf para el primer apply
+# de 0-bootstrap en una organización nueva, ADR 0028): nunca al repositorio
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+
 # Los tfvars reales pueden llevar IDs de proyecto; solo se versionan los .example
 *.tfvars
 *.tfvars.json

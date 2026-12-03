@@ -62,7 +62,9 @@ Sin valor por defecto, con TODO visible (no se asume nada):
 
 Otras: `state_bucket` (bucket de `0-bootstrap`, sin defecto), `manage_groups`
 (`true`), `pipeline_org_roles` (`[]`), `log_retention_days` (`30`), `app`
-(`org`), `owner` (`gcp-org-admins`).
+(`org`), `owner` (`gcp-org-admins`), y las del camino seguro (ADR 0028):
+`org_policies_enabled` (`true`), `org_policies_excluded` (`[]`),
+`existing_org_policies` (`[]`) y `logs_project_sequence` (`1`).
 
 Salidas: `folder_ids`, `group_emails`, `logs_project_id`, `logs_bucket`,
 `org_policy_names`, `org_id`.
@@ -71,15 +73,17 @@ Salidas: `folder_ids`, `group_emails`, `logs_project_id`, `logs_bucket`,
 
 ```bash
 terraform init -backend=false
-terraform test        # 15 pruebas, proveedor simulado, sin credenciales
+terraform test        # 20 pruebas, proveedor simulado, sin credenciales
 ```
 
 Cinco carpetas; siete políticas en la raíz; desarrolladores editan dev y solo
 leen qa y prod; red administra solo `common`; seguridad en todas; org-admins
 solo en `bootstrap`; ningún permiso a personas; grupos con el dominio dado; sin
 grupos si los administra Banorte; sink de toda la organización; bucket con
-llave propia; auditoría de acceso a datos; y 3 de validación (`org_id`,
-`billing_account`, grupo desconocido en `group_members`).
+llave propia; auditoría de acceso a datos; sin políticas si se apagan; sin
+`gcp.resourceLocations` si se excluye; importa solo las políticas existentes
+que administra; consecutivo del proyecto de logs; y 4 de validación (`org_id`,
+`billing_account`, grupo desconocido en `group_members`, exclusión desconocida).
 
 ## Desviaciones
 
@@ -133,13 +137,39 @@ Respecto a la sección 6 de `PROPUESTA-1-ORG-4-PROJECTS.md`:
    `GOOGLE_BILLING_PROJECT=<proyecto>` (como ya pasa al planear `2-security`).
    Sin confirmar para esta raíz.
 
+### Organización nueva: camino seguro (ADR 0028)
+
+- **Nombres cotejados el 2 dic 2026** con la documentación oficial: las 7
+  constraints ([lista](https://docs.cloud.google.com/resource-manager/docs/organization-policy/org-policy-constraints))
+  y los 23 roles de `iam.tf` ([roles](https://docs.cloud.google.com/iam/docs/roles-permissions))
+  existen con esa ortografía. No hubo que corregir ninguno.
+- **No hay modo de prueba** para estas 7: GCP rechaza `dry_run_spec` con
+  constraints heredadas ([dry-run](https://docs.cloud.google.com/resource-manager/docs/organization-policy/dry-run-policy)).
+  En su lugar:
+  - `org_policies_enabled = false`: el primer apply no crea ninguna política.
+  - `org_policies_excluded`: deja fuera las que se indiquen (alcance mínimo).
+  - `existing_org_policies`: importa las que la organización ya trae. Una
+    organización nueva trae forzadas, entre otras, `iam.disableServiceAccountKeyUpload`
+    e `iam.allowedPolicyMemberDomains` ([secure by default](https://docs.cloud.google.com/resource-manager/docs/secure-by-default-organizations));
+    crear la primera otra vez daría 409.
+  - `logs_project_sequence`: cambia el ID `bnt-common-logs-<nn>` si está tomado.
+- **Ninguna de las 7 bloquea el camino de arranque** del repo: no hay llaves de
+  cuentas de servicio (Workload Identity Federation), no hay VMs con IP pública
+  (GKE con nodos privados, LLM sin IP pública), Cloud SQL es privado y los
+  buckets no son públicos. `gcp.resourceLocations` "no afecta" a los recursos
+  globales según la [documentación](https://docs.cloud.google.com/resource-manager/docs/organization-policy/defining-locations);
+  si una creación falla por ubicación, exclúyela.
+- **El riesgo de quedarse fuera no viene de estas 7** sino de
+  `iam.allowedPolicyMemberDomains` (secure by default): bloquea dar permisos a
+  cuentas `@gmail.com`. El equipo debe usar cuentas del dominio nuevo.
+
 ### Sin confirmar contra GCP
 
-- **Nombres de constraints y de roles:** salen de memoria; `mock_provider` no
-  los valida. Hay que comprobarlos en el primer plan real.
-- **`gcp.resourceLocations` y los buckets `_Default` de Cloud Logging:** esos
-  buckets son globales y la política de regiones puede impedir crearlos en
-  proyectos nuevos (incluido `bnt-common-logs-01`).
+- **Que GCP acepte cada política y cada permiso** al aplicar: los nombres
+  existen, pero `mock_provider` no los valida.
+- **`gcp.resourceLocations` y los buckets `_Default` de Cloud Logging:** la
+  documentación dice que los recursos globales no se afectan; no se ha visto
+  crear un proyecto con la política activa.
 - **`storage.publicAccessPrevention` y `sql.restrictPublicIp`** a nivel de
   organización pueden chocar con recursos que ya existan al mover proyectos
   dentro de la organización.

@@ -46,7 +46,7 @@ variable "project_numbers" {
 }
 
 variable "restricted_services" {
-  description = "APIs de Google que el perímetro restringe. Nombres escritos de memoria: sin confirmar contra GCP."
+  description = "APIs de Google que el perímetro restringe. Las cinco por defecto están en la lista oficial de productos soportados (cotejado el 2 dic 2026)."
   type        = set(string)
   default = [
     "sqladmin.googleapis.com",

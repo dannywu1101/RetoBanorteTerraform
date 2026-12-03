@@ -98,3 +98,54 @@ variable "owner" {
   type        = string
   default     = "gcp-org-admins"
 }
+
+# Camino seguro para una organización nueva (ADR 0028). Estas constraints no
+# admiten modo de prueba (ver policies.tf).
+variable "org_policies_enabled" {
+  description = "true = se crean las políticas de organización de policies.tf. false = ninguna (solo carpetas, permisos y logs)."
+  type        = bool
+  default     = true
+}
+
+variable "org_policies_excluded" {
+  description = "Constraints de policies.tf que se dejan fuera (alcance mínimo), p. ej. [\"gcp.resourceLocations\"] si la creación de un recurso falla por ubicación. Vacío = las 7."
+  type        = set(string)
+  default     = []
+
+  validation {
+    condition = alltrue([for c in var.org_policies_excluded : contains([
+      "iam.disableServiceAccountKeyCreation",
+      "compute.skipDefaultNetworkCreation",
+      "sql.restrictPublicIp",
+      "storage.publicAccessPrevention",
+      "iam.disableServiceAccountKeyUpload",
+      "compute.vmExternalIpAccess",
+      "gcp.resourceLocations",
+    ], c)])
+    error_message = "org_policies_excluded solo admite las 7 constraints de policies.tf."
+  }
+}
+
+variable "existing_org_policies" {
+  description = "Constraints que la organización YA tiene como política (gcloud org-policies list --organization=<org_id>). Las que coincidan con policies.tf se importan en vez de crearse (evita el 409 de secure by default)."
+  type        = set(string)
+  default     = []
+
+  validation {
+    condition     = alltrue([for c in var.existing_org_policies : can(regex("^[a-zA-Z]+\\.[a-zA-Z0-9.]+$", c))])
+    error_message = "Cada constraint va sin el prefijo constraints/, p. ej. iam.disableServiceAccountKeyUpload."
+  }
+}
+
+# Los ID de proyecto son globales y uno borrado no se puede reusar por un
+# tiempo: si bnt-common-logs-01 está tomado, se sube el consecutivo.
+variable "logs_project_sequence" {
+  description = "Consecutivo del ID del proyecto de logs (bnt-common-logs-<nn>)."
+  type        = number
+  default     = 1
+
+  validation {
+    condition     = var.logs_project_sequence >= 1 && var.logs_project_sequence <= 99 && var.logs_project_sequence == floor(var.logs_project_sequence)
+    error_message = "logs_project_sequence debe ser un entero de 1 a 99."
+  }
+}

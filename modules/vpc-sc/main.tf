@@ -5,9 +5,16 @@
 # Por defecto va en dry_run: registra lo que bloquearía, sin bloquear.
 # Pasar a modo forzado es una decisión aparte, después de revisar los registros.
 #
-# SIN CONFIRMAR contra GCP: el valor "RESTRICTED-SERVICES", los nombres de los
-# servicios y el comodín "*" de las reglas de entrada están escritos de memoria
-# (el proveedor simulado de las pruebas no los valida).
+# Cotejado el 2 dic 2026 con la documentación (el proveedor simulado de las
+# pruebas no lo valida; solo un apply real lo confirma):
+#   - "RESTRICTED-SERVICES" es válido en allowed_services:
+#     https://docs.cloud.google.com/vpc-service-controls/docs/vpc-accessible-services
+#   - Los cinco servicios por defecto están soportados (en Cloud SQL, Redis y
+#     Filestore protege solo la API de administración, no el tráfico de datos):
+#     https://docs.cloud.google.com/vpc-service-controls/docs/supported-products
+#   - access_level = "*" en sources, resources = ["*"] y service_name = "*" en
+#     ingress_to son comodines válidos (registry del proveedor,
+#     access_context_manager_service_perimeter).
 #
 # Nota: no lleva etiquetas porque estos recursos no las admiten.
 

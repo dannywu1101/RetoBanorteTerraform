@@ -44,8 +44,26 @@ variable "allowed_locations" {
   }
 }
 
+# GCP solo acepta dry_run_spec con constraints personalizadas, administradas
+# (*.managed.*) y cuatro heredadas (gcp.restrictServiceUsage,
+# gcp.restrictEndpointUsage, gcp.restrictTLSVersion y
+# gcp.restrictTLSCipherSuites); con cualquier otra la API devuelve error:
+#   https://docs.cloud.google.com/resource-manager/docs/organization-policy/dry-run-policy
+# Las constraints por defecto de este módulo son heredadas, así que con ellas
+# dry_run = true fallaría al aplicar. La validación lo detiene en el plan.
 variable "dry_run" {
-  description = "true = las políticas solo se auditan (dry_run_spec) y no se aplican."
+  description = "true = las políticas solo se auditan (dry_run_spec) y no se aplican. Solo vale con constraints administradas (*.managed.*) o las cuatro heredadas que admiten modo de prueba, y sin allowed_locations."
   type        = bool
   default     = false
+
+  validation {
+    condition = !var.dry_run || (
+      length(var.allowed_locations) == 0 &&
+      alltrue([
+        for c in setunion(var.boolean_constraints, var.deny_all_constraints) :
+        strcontains(c, ".managed.") || contains(["gcp.restrictServiceUsage", "gcp.restrictEndpointUsage", "gcp.restrictTLSVersion", "gcp.restrictTLSCipherSuites"], c)
+      ])
+    )
+    error_message = "dry_run = true solo se admite con constraints administradas (*.managed.*) o gcp.restrictServiceUsage, gcp.restrictEndpointUsage, gcp.restrictTLSVersion y gcp.restrictTLSCipherSuites, y con allowed_locations vacío (gcp.resourceLocations no admite modo de prueba). Con constraints heredadas la API de GCP rechaza dry_run_spec."
+  }
 }
