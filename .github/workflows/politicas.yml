@@ -45,6 +45,12 @@ jobs:
       TF_VAR_state_bucket: ${{ vars.TF_STATE_BUCKET }}
       TF_VAR_notification_email: ${{ vars.NOTIFICATION_EMAIL }}
       TF_VAR_sql_name_suffix: ${{ vars.PROD_SQL_NAME_SUFFIX }}
+      # Entradas opcionales por raíz (JSON), las lee la acción terraform-init.
+      TF_SHARED_INPUTS: ${{ vars.TF_SHARED_INPUTS }}
+      TF_OBSERVABILITY_INPUTS: ${{ vars.TF_OBSERVABILITY_INPUTS }}
+      TF_WORKLOADS_DEV_INPUTS: ${{ vars.TF_WORKLOADS_DEV_INPUTS }}
+      TF_NETWORK_PROD_INPUTS: ${{ vars.TF_NETWORK_PROD_INPUTS }}
+      TF_WORKLOADS_PROD_INPUTS: ${{ vars.TF_WORKLOADS_PROD_INPUTS }}
       TF_VAR_dns_endpoint_external_access: ${{ vars.PROD_DNS_ENDPOINT || 'false' }}
       TF_VAR_backup_dr_enabled: ${{ vars.PROD_BACKUP_DR || 'false' }}
     steps:
